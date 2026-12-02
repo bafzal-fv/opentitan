@@ -1,0 +1,386 @@
+// Copyright lowRISC contributors (OpenTitan project).
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+{
+  name: "rstmgr"
+  // The planned functional checks of the rstmgr FPV environment. A testpoint
+  // lists its requirements under `features`; each is defined, with its sources
+  // and the reason its checks prove it, in rstmgr_env_fpv_requirements.hjson. A check
+  // row may also prove a requirement of another testpoint, which then says so.
+  testpoints: [
+    {
+      name: por_assert
+      desc: '''A 0 on the AON power-on input asserts the POR root at once, and only such a 0 asserts it.
+            The check *POR leaves assert despite stuck select* waits on whether a stuck scan select of a root is within the scan countermeasure.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | AON input 0 asserts POR root: `assert_PorAssert_AonInput0AssertsPorRoot` | forward | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a) |
+            | only AON input asserts POR root: `assert_PorAssert_OnlyAonInputAssertsPorRoot` | backward | [REQ_POR_07](../doc/rstmgr/fpv/requirements.md#req_por_07), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b) |
+            | POR leaves assert despite stuck select: `assert_PorAssert_PorLeavesAssertDespiteStuckSelect` | waits on a specification question | [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_POR_01", "REQ_POR_03a", "REQ_POR_07"]
+    }
+    {
+      name: por_release
+      desc: '''The POR root releases only after the AON power-on input has stayed 1 for `PorStretchCount` AON clock cycles, and then it releases.
+            The check *POR release counts the filter stages* waits on whether the earliest release of the POR root counts the filter stages.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | POR root holds for stretch count: `assert_PorRelease_PorRootHoldsForStretchCount` | backward | [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b) |
+            | POR root eventually releases: `assert_PorRelease_PorRootEventuallyReleases` | forward | [REQ_POR_04](../doc/rstmgr/fpv/requirements.md#req_por_04) |
+            | POR release counts the filter stages: `assert_PorRelease_PorReleaseCountsTheFilterStages` | waits on a specification question | [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_POR_02", "REQ_POR_03b", "REQ_POR_04"]
+    }
+    {
+      name: por_main
+      desc: '''The power-on reset of the Main domain asserts with the POR root and with the Main power-on input.
+            The check *Main power-on reset releases after input* waits on when the Main power-on input releases its domain.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | Main power-on reset follows POR root: `assert_PorMain_MainPowerOnResetFollowsPorRoot` | forward | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a), [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b) |
+            | Main input 0 asserts power-on reset: `assert_PorMain_MainInput0AssertsPowerOnReset` | forward | [REQ_POR_05](../doc/rstmgr/fpv/requirements.md#req_por_05) |
+            | only inputs assert Main power-on reset: `assert_PorMain_OnlyInputsAssertMainPowerOnReset` | backward | [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02) |
+            | Main power-on reset releases after input: `assert_PorMain_MainPowerOnResetReleasesAfterInput` | waits on a specification question | [REQ_POR_06](../doc/rstmgr/fpv/requirements.md#req_por_06) |
+            | Main power-on reset eventually releases: `assert_PorMain_MainPowerOnResetEventuallyReleases` | forward | [REQ_POR_06](../doc/rstmgr/fpv/requirements.md#req_por_06) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_POR_05", "REQ_POR_06"]
+    }
+    {
+      name: root_assert
+      desc: '''The life cycle and system roots of a domain assert on its power-on reset and on the power manager's requests, and on nothing else.
+            The check *requested leaves assert despite stuck select* waits on whether a stuck scan select of a root is within the scan countermeasure.
+            The check *root upset asserts no leaf* waits on whether a fault on a root is within what the consistency checks guard against.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | power-on reset asserts both roots: `assert_RootAssert_PowerOnResetAssertsBothRoots` | forward | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a), [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b), [REQ_POR_05](../doc/rstmgr/fpv/requirements.md#req_por_05) |
+            | life cycle request asserts its root: `assert_RootAssert_LifeCycleRequestAssertsItsRoot` | forward | [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) |
+            | life cycle root holds while requested: `assert_RootAssert_LifeCycleRootHoldsWhileRequested` | stable | [REQ_LC_01b](../doc/rstmgr/fpv/requirements.md#req_lc_01b), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01) |
+            | unrequested life cycle root stays released: `assert_RootAssert_UnrequestedLifeCycleRootStaysReleased` | backward | [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b) |
+            | system request asserts system root: `assert_RootAssert_SystemRequestAssertsSystemRoot` | forward | [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) |
+            | system root holds while requested: `assert_RootAssert_SystemRootHoldsWhileRequested` | stable | [REQ_SYS_01b](../doc/rstmgr/fpv/requirements.md#req_sys_01b), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01) |
+            | unrequested system root stays released: `assert_RootAssert_UnrequestedSystemRootStaysReleased` | backward | [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_03b](../doc/rstmgr/fpv/requirements.md#req_sum_03b), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b) |
+            | requested leaves assert despite stuck select: `assert_RootAssert_RequestedLeavesAssertDespiteStuckSelect` | waits on a specification question | [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a) |
+            | root upset asserts no leaf: `assert_RootAssert_RootUpsetAssertsNoLeaf` | waits on a specification question | [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_LC_01a", "REQ_LC_01b", "REQ_LC_02", "REQ_SYS_01a", "REQ_SYS_01b", "REQ_SYS_02"]
+    }
+    {
+      name: root_release
+      desc: '''The life cycle and system roots release once their requests stay clear and the domain's power-on reset stays released, while the io_div4 clocks keep running.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | life cycle root eventually releases: `assert_RootRelease_LifeCycleRootEventuallyReleases` | forward | [REQ_LC_03](../doc/rstmgr/fpv/requirements.md#req_lc_03) |
+            | system root eventually releases: `assert_RootRelease_SystemRootEventuallyReleases` | forward | [REQ_SYS_03](../doc/rstmgr/fpv/requirements.md#req_sys_03) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_LC_03", "REQ_SYS_03"]
+    }
+    {
+      name: root_report
+      desc: '''The reset manager reports to the power manager whether each root is asserted.
+            Both checks wait on what the reset manager reports to the power manager on `pwr`.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | life cycle root is reported: `assert_RootReport_LifeCycleRootIsReported` | waits on a specification question | [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_LC_04](../doc/rstmgr/fpv/requirements.md#req_lc_04), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) |
+            | system root is reported: `assert_RootReport_SystemRootIsReported` | waits on a specification question | [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a), [REQ_SYS_04](../doc/rstmgr/fpv/requirements.md#req_sys_04), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_LC_04", "REQ_SYS_04"]
+    }
+    {
+      name: module_cascade
+      desc: '''A leaf under software control is asserted while the life cycle root of its domain is asserted.
+            The check *software leaf follows system root* waits on whether a software leaf follows the system root as well as the life cycle root.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | software leaf follows life cycle root: `assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot` | forward | [REQ_TOP_01](../doc/rstmgr/fpv/requirements.md#req_top_01), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) |
+            | software leaf follows system root: `assert_ModuleCascade_SoftwareLeafFollowsSystemRoot` | waits on a specification question | [REQ_TOP_02](../doc/rstmgr/fpv/requirements.md#req_top_02) |
+            | every output in exactly one list: `check_ModuleCascade_EveryOutputInExactlyOneList` | structure | - |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_TOP_01", "REQ_TOP_02"]
+    }
+    {
+      name: power_domains
+      desc: '''The requests for the Main domain reset every leaf of it and no leaf of the AON domain.
+
+            This testpoint has no check of its own. The checks of other testpoints prove its requirements.
+
+            | Requirement | Proven by |
+            |---|---|
+            | [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01) | `root_assert`: *life cycle request asserts its root*, *life cycle root holds while requested*, *system request asserts system root*, *system root holds while requested*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
+            | [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02) | `por_assert`: *only AON input asserts POR root*; `root_assert`: *unrequested life cycle root stays released*, *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_PD_01", "REQ_PD_02"]
+    }
+    {
+      name: reset_requests
+      desc: '''Each kind of reset request resets the trees and power domains that the summary table gives.
+
+            This testpoint has no check of its own. The checks of other testpoints prove its requirements.
+
+            | Requirement | Proven by |
+            |---|---|
+            | [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01) | `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question), *system root is reported* (waits on a specification question) |
+            | [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02) | `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
+            | [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a) | `root_assert`: *life cycle request asserts its root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
+            | [REQ_SUM_03b](../doc/rstmgr/fpv/requirements.md#req_sum_03b) | `root_assert`: *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
+            | [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a) | `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question), *system root is reported* (waits on a specification question) |
+            | [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b) | `por_assert`: *only AON input asserts POR root*; `root_assert`: *unrequested life cycle root stays released*, *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SUM_01", "REQ_SUM_02", "REQ_SUM_03a", "REQ_SUM_03b", "REQ_SUM_04a", "REQ_SUM_04b"]
+    }
+    {
+      name: leaf_assert
+      desc: '''A leaf reset asserts with its root without waiting for a clock edge, and only when its root or its software request asks for it.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | leaf asserted while root asserted: `assert_LeafAssert_LeafAssertedWhileRootAsserted` | forward | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a), [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b), [REQ_POR_05](../doc/rstmgr/fpv/requirements.md#req_por_05), [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_LC_01b](../doc/rstmgr/fpv/requirements.md#req_lc_01b), [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a), [REQ_SYS_01b](../doc/rstmgr/fpv/requirements.md#req_sys_01b), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a), [REQ_LEAF_01](../doc/rstmgr/fpv/requirements.md#req_leaf_01) |
+            | leaf assertion needs root or request: `assert_LeafAssert_LeafAssertionNeedsRootOrRequest` | backward | [REQ_POR_07](../doc/rstmgr/fpv/requirements.md#req_por_07), [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_03b](../doc/rstmgr/fpv/requirements.md#req_sum_03b), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b), [REQ_LEAF_04](../doc/rstmgr/fpv/requirements.md#req_leaf_04), [REQ_SW_03](../doc/rstmgr/fpv/requirements.md#req_sw_03) |
+            | leaf parent equals leaf table root: `assert_LeafAssert_LeafParentEqualsLeafTableRoot` | both | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a), [REQ_POR_07](../doc/rstmgr/fpv/requirements.md#req_por_07), [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b), [REQ_POR_04](../doc/rstmgr/fpv/requirements.md#req_por_04), [REQ_POR_05](../doc/rstmgr/fpv/requirements.md#req_por_05), [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_LC_01b](../doc/rstmgr/fpv/requirements.md#req_lc_01b), [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a), [REQ_SYS_01b](../doc/rstmgr/fpv/requirements.md#req_sys_01b), [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02), [REQ_LC_03](../doc/rstmgr/fpv/requirements.md#req_lc_03), [REQ_SYS_03](../doc/rstmgr/fpv/requirements.md#req_sys_03), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a), [REQ_SUM_03b](../doc/rstmgr/fpv/requirements.md#req_sum_03b), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b), [REQ_LEAF_01](../doc/rstmgr/fpv/requirements.md#req_leaf_01), [REQ_LEAF_04](../doc/rstmgr/fpv/requirements.md#req_leaf_04), [REQ_LEAF_02](../doc/rstmgr/fpv/requirements.md#req_leaf_02), [REQ_LEAF_03](../doc/rstmgr/fpv/requirements.md#req_leaf_03), [REQ_SW_02](../doc/rstmgr/fpv/requirements.md#req_sw_02) |
+            | leaf drives its own output bit: `assert_LeafAssert_LeafDrivesItsOwnOutputBit` | both | [REQ_POR_01](../doc/rstmgr/fpv/requirements.md#req_por_01), [REQ_POR_03a](../doc/rstmgr/fpv/requirements.md#req_por_03a), [REQ_POR_07](../doc/rstmgr/fpv/requirements.md#req_por_07), [REQ_POR_02](../doc/rstmgr/fpv/requirements.md#req_por_02), [REQ_POR_03b](../doc/rstmgr/fpv/requirements.md#req_por_03b), [REQ_POR_04](../doc/rstmgr/fpv/requirements.md#req_por_04), [REQ_POR_05](../doc/rstmgr/fpv/requirements.md#req_por_05), [REQ_LC_01a](../doc/rstmgr/fpv/requirements.md#req_lc_01a), [REQ_LC_01b](../doc/rstmgr/fpv/requirements.md#req_lc_01b), [REQ_LC_02](../doc/rstmgr/fpv/requirements.md#req_lc_02), [REQ_SYS_01a](../doc/rstmgr/fpv/requirements.md#req_sys_01a), [REQ_SYS_01b](../doc/rstmgr/fpv/requirements.md#req_sys_01b), [REQ_SYS_02](../doc/rstmgr/fpv/requirements.md#req_sys_02), [REQ_LC_03](../doc/rstmgr/fpv/requirements.md#req_lc_03), [REQ_SYS_03](../doc/rstmgr/fpv/requirements.md#req_sys_03), [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01), [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02), [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01), [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02), [REQ_SUM_03a](../doc/rstmgr/fpv/requirements.md#req_sum_03a), [REQ_SUM_03b](../doc/rstmgr/fpv/requirements.md#req_sum_03b), [REQ_SUM_04a](../doc/rstmgr/fpv/requirements.md#req_sum_04a), [REQ_SUM_04b](../doc/rstmgr/fpv/requirements.md#req_sum_04b), [REQ_LEAF_01](../doc/rstmgr/fpv/requirements.md#req_leaf_01), [REQ_LEAF_04](../doc/rstmgr/fpv/requirements.md#req_leaf_04), [REQ_LEAF_02](../doc/rstmgr/fpv/requirements.md#req_leaf_02), [REQ_LEAF_03](../doc/rstmgr/fpv/requirements.md#req_leaf_03), [REQ_SW_01a](../doc/rstmgr/fpv/requirements.md#req_sw_01a) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_LEAF_01", "REQ_LEAF_04"]
+    }
+    {
+      name: leaf_release
+      desc: '''A leaf reset releases on an edge of its own clock after its root releases, and within the sync delay.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | leaf release waits for clock edge: `assert_LeafRelease_LeafReleaseWaitsForClockEdge` | backward | [REQ_LEAF_02](../doc/rstmgr/fpv/requirements.md#req_leaf_02) |
+            | leaf releases within the sync delay: `assert_LeafRelease_LeafReleasesWithinTheSyncDelay` | forward | [REQ_POR_04](../doc/rstmgr/fpv/requirements.md#req_por_04), [REQ_LC_03](../doc/rstmgr/fpv/requirements.md#req_lc_03), [REQ_SYS_03](../doc/rstmgr/fpv/requirements.md#req_sys_03), [REQ_LEAF_03](../doc/rstmgr/fpv/requirements.md#req_leaf_03) |
+            | leaf clock equals leaf table clock: `assert_LeafRelease_LeafClockEqualsLeafTableClock` | both | [REQ_LEAF_02](../doc/rstmgr/fpv/requirements.md#req_leaf_02), [REQ_LEAF_03](../doc/rstmgr/fpv/requirements.md#req_leaf_03), [REQ_SW_01a](../doc/rstmgr/fpv/requirements.md#req_sw_01a), [REQ_SW_02](../doc/rstmgr/fpv/requirements.md#req_sw_02), [REQ_SW_13](../doc/rstmgr/fpv/requirements.md#req_sw_13) |'''
+      stage: V1
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_LEAF_02", "REQ_LEAF_03"]
+    }
+    {
+      name: leaf_sw_rst
+      desc: '''A software reset bit at 0 holds its own leaf in reset and no other leaf.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | software request asserts its leaf: `assert_LeafSwRst_SoftwareRequestAssertsItsLeaf` | forward | [REQ_SW_01a](../doc/rstmgr/fpv/requirements.md#req_sw_01a) |
+            | leaf held while software request holds: `assert_LeafSwRst_LeafHeldWhileSoftwareRequestHolds` | stable | [REQ_SW_01b](../doc/rstmgr/fpv/requirements.md#req_sw_01b) |
+            | software leaf releases within sync delay: `assert_LeafSwRst_SoftwareLeafReleasesWithinSyncDelay` | forward | [REQ_SW_02](../doc/rstmgr/fpv/requirements.md#req_sw_02) |
+            | software release waits for clock edge: `assert_LeafSwRst_SoftwareReleaseWaitsForClockEdge` | backward | [REQ_SW_13](../doc/rstmgr/fpv/requirements.md#req_sw_13) |
+            | software bit drives only its leaf: `assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf` | both | [REQ_SW_01a](../doc/rstmgr/fpv/requirements.md#req_sw_01a), [REQ_SW_01b](../doc/rstmgr/fpv/requirements.md#req_sw_01b), [REQ_SW_02](../doc/rstmgr/fpv/requirements.md#req_sw_02), [REQ_SW_03](../doc/rstmgr/fpv/requirements.md#req_sw_03), [REQ_SW_04a](../doc/rstmgr/fpv/requirements.md#req_sw_04a), [REQ_SW_04b](../doc/rstmgr/fpv/requirements.md#req_sw_04b), [REQ_SW_13](../doc/rstmgr/fpv/requirements.md#req_sw_13) |
+            | request changes only on register clock: `assert_LeafSwRst_RequestChangesOnlyOnRegisterClock` | stable | [REQ_SW_01a](../doc/rstmgr/fpv/requirements.md#req_sw_01a), [REQ_SW_01b](../doc/rstmgr/fpv/requirements.md#req_sw_01b), [REQ_SW_02](../doc/rstmgr/fpv/requirements.md#req_sw_02), [REQ_SW_13](../doc/rstmgr/fpv/requirements.md#req_sw_13) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SW_01a", "REQ_SW_01b", "REQ_SW_02", "REQ_SW_03", "REQ_SW_04a", "REQ_SW_04b", "REQ_SW_13"]
+    }
+    {
+      name: sw_rst_ctrl
+      desc: '''A software reset bit is 1 after reset, takes each software write while its lock bit is 1, and changes on nothing else.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | unlocked software bit takes written value: `assert_SwRstCtrl_UnlockedSoftwareBitTakesWrittenValue` | forward | [REQ_SW_06](../doc/rstmgr/fpv/requirements.md#req_sw_06), [REQ_SW_08](../doc/rstmgr/fpv/requirements.md#req_sw_08) |
+            | software bit equals 1 after reset: `assert_SwRstCtrl_SoftwareBitEquals1AfterReset` | forward | [REQ_SW_09](../doc/rstmgr/fpv/requirements.md#req_sw_09) |
+            | software bit changes only on write: `assert_SwRstCtrl_SoftwareBitChangesOnlyOnWrite` | stable | [REQ_SW_11a](../doc/rstmgr/fpv/requirements.md#req_sw_11a) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SW_06", "REQ_SW_08", "REQ_SW_09", "REQ_SW_11a"]
+    }
+    {
+      name: sw_rst_lock
+      desc: '''A lock bit that software clears keeps its software reset bit unchanged until the reset manager's own reset.
+            The check *locked bit keeps value after upset* waits on whether a lock bit must resist one upset.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | locked software bit keeps its value: `assert_SwRstLock_LockedSoftwareBitKeepsItsValue` | stable | [REQ_SW_05](../doc/rstmgr/fpv/requirements.md#req_sw_05) |
+            | write of 0 clears lock bit: `assert_SwRstLock_WriteOf0ClearsLockBit` | forward | [REQ_SW_07a](../doc/rstmgr/fpv/requirements.md#req_sw_07a) |
+            | lock bit changes only by clearing: `assert_SwRstLock_LockBitChangesOnlyByClearing` | stable | [REQ_SW_07b](../doc/rstmgr/fpv/requirements.md#req_sw_07b), [REQ_SW_11b](../doc/rstmgr/fpv/requirements.md#req_sw_11b) |
+            | lock bit equals 1 after reset: `assert_SwRstLock_LockBitEquals1AfterReset` | forward | [REQ_SW_10](../doc/rstmgr/fpv/requirements.md#req_sw_10) |
+            | locked bit keeps value after upset: `assert_SwRstLock_LockedBitKeepsValueAfterUpset` | waits on a specification question | [REQ_SW_05](../doc/rstmgr/fpv/requirements.md#req_sw_05) |'''
+      stage: V2S
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SW_05", "REQ_SW_07a", "REQ_SW_07b", "REQ_SW_10", "REQ_SW_11b"]
+    }
+    {
+      name: sw_rst_blocks
+      desc: '''Every block that the top makes software resettable meets the selection rules of the theory of operation.
+
+            This testpoint has no check of its own. Reviews of the top check its requirements.
+
+            | Requirement | Proven by |
+            |---|---|
+            | [REQ_SW_12a](../doc/rstmgr/fpv/requirements.md#req_sw_12a) | Reviews of the top |
+            | [REQ_SW_12b](../doc/rstmgr/fpv/requirements.md#req_sw_12b) | Reviews of the top |
+            | [REQ_SW_12c](../doc/rstmgr/fpv/requirements.md#req_sw_12c) | Reviews of the top |
+            | [REQ_SW_12d](../doc/rstmgr/fpv/requirements.md#req_sw_12d) | Reviews of the top |
+            | [REQ_SW_12e](../doc/rstmgr/fpv/requirements.md#req_sw_12e) | Reviews of the top |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SW_12a", "REQ_SW_12b", "REQ_SW_12c", "REQ_SW_12d", "REQ_SW_12e"]
+    }
+    {
+      name: leaf_shadow
+      desc: '''Each shadowed leaf has its own shadow leaf, and a fault on one of the two does not assert the other.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | shadow leaf wired as shadowed leaf: `assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf` | both | [REQ_LEAF_01](../doc/rstmgr/fpv/requirements.md#req_leaf_01), [REQ_LEAF_04](../doc/rstmgr/fpv/requirements.md#req_leaf_04), [REQ_LEAF_02](../doc/rstmgr/fpv/requirements.md#req_leaf_02), [REQ_LEAF_03](../doc/rstmgr/fpv/requirements.md#req_leaf_03), [REQ_SHD_01](../doc/rstmgr/fpv/requirements.md#req_shd_01) |
+            | shadow fault leaves shadowed leaf released: `assert_LeafShadow_ShadowFaultLeavesShadowedLeafReleased` | backward | [REQ_SHD_01](../doc/rstmgr/fpv/requirements.md#req_shd_01), [REQ_SHD_02a](../doc/rstmgr/fpv/requirements.md#req_shd_02a) |
+            | shadowed fault leaves shadow leaf released: `assert_LeafShadow_ShadowedFaultLeavesShadowLeafReleased` | backward | [REQ_SHD_01](../doc/rstmgr/fpv/requirements.md#req_shd_01), [REQ_SHD_02b](../doc/rstmgr/fpv/requirements.md#req_shd_02b) |'''
+      stage: V2S
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SHD_01", "REQ_SHD_02a", "REQ_SHD_02b"]
+    }
+    {
+      name: rst_en
+      desc: '''The reset-active indication of a leaf is MuBi4True while the leaf is asserted and returns to MuBi4False after it releases.
+            The check *indication turns MuBi4False after leaf release* waits on the value of `IndicationDelay`.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | indication equals MuBi4True while leaf asserted: `assert_RstEn_IndicationEqualsMuBi4TrueWhileLeafAsserted` | forward | [REQ_IND_01](../doc/rstmgr/fpv/requirements.md#req_ind_01) |
+            | indication turns MuBi4False after leaf release: `assert_RstEn_IndicationTurnsMuBi4FalseAfterLeafRelease` | waits on a specification question | [REQ_IND_02a](../doc/rstmgr/fpv/requirements.md#req_ind_02a) |
+            | indication stays MuBi4False while leaf released: `assert_RstEn_IndicationStaysMuBi4FalseWhileLeafReleased` | stable | [REQ_IND_02b](../doc/rstmgr/fpv/requirements.md#req_ind_02b) |
+            | leaf drives its own indication field: `assert_RstEn_LeafDrivesItsOwnIndicationField` | both | [REQ_IND_01](../doc/rstmgr/fpv/requirements.md#req_ind_01), [REQ_IND_02a](../doc/rstmgr/fpv/requirements.md#req_ind_02a), [REQ_IND_02b](../doc/rstmgr/fpv/requirements.md#req_ind_02b), [REQ_IND_03](../doc/rstmgr/fpv/requirements.md#req_ind_03) |
+            | indication is MuBi4True or MuBi4False: `assert_RstEn_IndicationIsMuBi4TrueOrMuBi4False` | legal | [REQ_IND_03](../doc/rstmgr/fpv/requirements.md#req_ind_03) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_IND_01", "REQ_IND_02a", "REQ_IND_02b", "REQ_IND_03"]
+    }
+    {
+      name: scan_reset
+      desc: '''In scan mode, the scan reset asserts every leaf reset.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | scan reset asserts every leaf: `assert_ScanReset_ScanResetAssertsEveryLeaf` | forward | [REQ_SCAN_02](../doc/rstmgr/fpv/requirements.md#req_scan_02) |'''
+      stage: V2
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SCAN_02"]
+    }
+    {
+      name: scan_mubi
+      desc: '''Only MuBi4True on scanmode_i turns scan mode on, so at any other value the scan reset reaches no leaf.
+            The check *requested leaf asserts or alert sent* waits on whether a stuck scan select of a root is within the scan countermeasure.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | scan reset needs MuBi4True to assert: `assert_ScanMubi_ScanResetNeedsMuBi4TrueToAssert` | legal | [REQ_SCAN_01](../doc/rstmgr/fpv/requirements.md#req_scan_01) |
+            | scan reset needs MuBi4True to hold: `assert_ScanMubi_ScanResetNeedsMuBi4TrueToHold` | legal | [REQ_SCAN_01](../doc/rstmgr/fpv/requirements.md#req_scan_01) |
+            | requested leaf asserts or alert sent: `assert_ScanMubi_RequestedLeafAssertsOrAlertSent` | waits on a specification question | [REQ_SCAN_01](../doc/rstmgr/fpv/requirements.md#req_scan_01) |'''
+      stage: V2S
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_SCAN_01"]
+    }
+    {
+      name: cnsty_fault
+      desc: '''A leaf reset that asserts without cause, or a root that its leaf reset does not follow, sets the consistency error bit.
+            The checks *assertion without cause gives consistency error* and *unfollowed root gives consistency error* wait on the value of the check timeout.
+            The check *every leaf output has its check* waits on the same value.
+            The check *life cycle div4 leaves checked* waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error.
+            The check *fault after software resets detected* waits on whether a stored software request must stop counting as a cause.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | assertion without cause gives consistency error: `assert_CnstyFault_AssertionWithoutCauseGivesConsistencyError` | waits on a specification question | [REQ_CNS_01](../doc/rstmgr/fpv/requirements.md#req_cns_01) |
+            | unfollowed root gives consistency error: `assert_CnstyFault_UnfollowedRootGivesConsistencyError` | waits on a specification question | [REQ_CNS_10](../doc/rstmgr/fpv/requirements.md#req_cns_10) |
+            | consistency error sets consistency error bit: `assert_CnstyFault_ConsistencyErrorSetsConsistencyErrorBit` | forward | [REQ_CNS_01](../doc/rstmgr/fpv/requirements.md#req_cns_01), [REQ_CNS_10](../doc/rstmgr/fpv/requirements.md#req_cns_10) |
+            | every leaf output has its check: `assert_CnstyFault_EveryLeafOutputHasItsCheck` | waits on a specification question | [REQ_CNS_01](../doc/rstmgr/fpv/requirements.md#req_cns_01), [REQ_CNS_10](../doc/rstmgr/fpv/requirements.md#req_cns_10) |
+            | life cycle div4 leaves checked: `assert_CnstyFault_LifeCycleDiv4LeavesChecked` | waits on a specification question | [REQ_CNS_01](../doc/rstmgr/fpv/requirements.md#req_cns_01), [REQ_CNS_10](../doc/rstmgr/fpv/requirements.md#req_cns_10) |
+            | fault after software resets detected: `assert_CnstyFault_FaultAfterSoftwareResetsDetected` | waits on a specification question | [REQ_CNS_01](../doc/rstmgr/fpv/requirements.md#req_cns_01) |'''
+      stage: V2S
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_CNS_01", "REQ_CNS_10"]
+    }
+    {
+      name: cnsty_no_false
+      desc: '''No consistency error is set while every leaf reset follows its root and its software request.
+            The checks *no consistency error from free requests* and *software writes give no consistency error* wait on how long software must hold a value of a software reset bit.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | no consistency error from held requests: `assert_CnstyNoFalse_NoConsistencyErrorFromHeldRequests` | backward | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | no consistency error from free requests: `assert_CnstyNoFalse_NoConsistencyErrorFromFreeRequests` | waits on a specification question | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | no consistency error bit without error: `assert_CnstyNoFalse_NoConsistencyErrorBitWithoutError` | backward | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | no consistency error for following leaf: `assert_CnstyNoFalse_NoConsistencyErrorForFollowingLeaf` | backward | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | checks watch their own leaf's causes: `assert_CnstyNoFalse_ChecksWatchTheirOwnLeafsCauses` | backward | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | software writes give no consistency error: `assert_CnstyNoFalse_SoftwareWritesGiveNoConsistencyError` | waits on a specification question | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |
+            | no consistency error from long holds: `assert_CnstyNoFalse_NoConsistencyErrorFromLongHolds` | backward | [REQ_CNS_02](../doc/rstmgr/fpv/requirements.md#req_cns_02) |'''
+      stage: V2S
+      priority: "1"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_CNS_02"]
+    }
+    {
+      name: cnsty_fsm
+      desc: '''A check state that is not a valid state sets the FSM error bit, and nothing else sets it.
+            The checks *invalid check state gives FSM error* and *no FSM error from valid states* wait on which values are the valid states of a check.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | invalid check state gives FSM error: `assert_CnstyFsm_InvalidCheckStateGivesFsmError` | waits on a specification question | [REQ_CNS_05](../doc/rstmgr/fpv/requirements.md#req_cns_05) |
+            | no FSM error from valid states: `assert_CnstyFsm_NoFsmErrorFromValidStates` | waits on a specification question | [REQ_CNS_09](../doc/rstmgr/fpv/requirements.md#req_cns_09) |
+            | no FSM error without state fault: `assert_CnstyFsm_NoFsmErrorWithoutStateFault` | backward | [REQ_CNS_09](../doc/rstmgr/fpv/requirements.md#req_cns_09) |
+            | FSM error sets FSM error bit: `assert_CnstyFsm_FsmErrorSetsFsmErrorBit` | forward | [REQ_CNS_05](../doc/rstmgr/fpv/requirements.md#req_cns_05) |
+            | no FSM error bit without error: `assert_CnstyFsm_NoFsmErrorBitWithoutError` | backward | [REQ_CNS_09](../doc/rstmgr/fpv/requirements.md#req_cns_09) |'''
+      stage: V2S
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_CNS_05", "REQ_CNS_09"]
+    }
+    {
+      name: error_alert
+      desc: '''Each error bit stays set until the reset manager's own reset and keeps its fatal alert active.
+
+            | Check and planned assertion | Kind | Requirements |
+            |---|---|---|
+            | consistency error bit is sticky: `assert_ErrorAlert_ConsistencyErrorBitIsSticky` | stable | [REQ_CNS_04](../doc/rstmgr/fpv/requirements.md#req_cns_04), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |
+            | consistency alert repeats within handshake pause: `assert_ErrorAlert_ConsistencyAlertRepeatsWithinHandshakePause` | waits on a specification question | [REQ_CNS_03](../doc/rstmgr/fpv/requirements.md#req_cns_03), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |
+            | FSM error bit is sticky: `assert_ErrorAlert_FsmErrorBitIsSticky` | stable | [REQ_CNS_07](../doc/rstmgr/fpv/requirements.md#req_cns_07), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |
+            | FSM alert repeats within handshake pause: `assert_ErrorAlert_FsmAlertRepeatsWithinHandshakePause` | waits on a specification question | [REQ_CNS_06](../doc/rstmgr/fpv/requirements.md#req_cns_06), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |
+            | no consistency alert without cause: `assert_ErrorAlert_NoConsistencyAlertWithoutCause` | backward | [REQ_ALERT_06](../doc/rstmgr/fpv/requirements.md#req_alert_06) |
+            | no fatal fault alert without cause: `assert_ErrorAlert_NoFatalFaultAlertWithoutCause` | backward | [REQ_ALERT_05](../doc/rstmgr/fpv/requirements.md#req_alert_05) |
+            | consistency error bit sends its alert: `assert_ErrorAlert_ConsistencyErrorBitSendsItsAlert` | forward | [REQ_CNS_03](../doc/rstmgr/fpv/requirements.md#req_cns_03), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |
+            | FSM error bit sends its alert: `assert_ErrorAlert_FsmErrorBitSendsItsAlert` | forward | [REQ_CNS_06](../doc/rstmgr/fpv/requirements.md#req_cns_06), [REQ_CNS_08](../doc/rstmgr/fpv/requirements.md#req_cns_08) |'''
+      stage: V2S
+      priority: "2"
+      tests: ["rstmgr_env_fpv"]
+      features: ["REQ_CNS_03", "REQ_CNS_04", "REQ_CNS_06", "REQ_CNS_07", "REQ_CNS_08", "REQ_ALERT_05", "REQ_ALERT_06"]
+    }
+  ]
+}
