@@ -1,0 +1,1468 @@
+// Copyright lowRISC contributors (OpenTitan project).
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+{
+  name: "rstmgr_fpv"
+  // The requirements of the rstmgr FPV plan (doc/rstmgr/fpv/README.md), one entry each:
+  //   name, desc   the requirement ID and its statement
+  //   source      where the rule comes from: !!REGISTER.FIELD names a register field
+  //               (reggen's form), a Markdown link names a document section or a key
+  //   kind        "spec": based on the specification; "spec silent": a proposed
+  //               rule that the specification does not state. Related sources
+  //               provide context, not evidence that the proposed rule holds.
+  //               A source note naming an unspecified detail records a partial
+  //               specification gap; it does not establish RTL behavior.
+  //   testpoint   its testpoint in rstmgr_env_fpv_testplan.hjson
+  //   checks      planned verification: "<check name> (<planned assertion>)", the CSR
+  //               checker, or a check that waits on a specification question
+  //   why         how the planned checks verify it and what remains unresolved
+  //   milestone   the verification stage of its testpoint: V1, V2 or V2S
+  //   priority    the order of work within a stage: "1" before "2"
+  //   security    true when a security property depends on it
+  //   state       "open" until its checks are proven; with a reason where no check
+  //               of this plan proves it
+  // The file holds, besides the entries:
+  //   terms         the words the requirements use, each with its meaning
+  //   groups        the requirements by feature; a group's conditions say when
+  //                 its requirements hold and define its own words
+  written_for: "earlgrey"
+  terms: [
+    {
+      name: '''Leaf reset, leaf output'''
+      desc: '''One generated leaf reset in one power domain, including a shadow copy when configured. Its destination is a field of `resets` or `resets_secondary`; the two outputs have different shapes ([Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson); [Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)). A signal routed through both outputs still denotes one leaf instance.'''
+    }
+    {
+      name: '''Leaf clock'''
+      desc: '''The clock assigned to the leaf by the top reset list ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)). A requirement that counts edges of a leaf clock after an event counts only the edges after that event; an edge at the same time as the event does not count.'''
+    }
+    {
+      name: '''POR root'''
+      desc: '''The AON-domain `por_aon` root after power-on filtering and stretching. It is generated in the secondary partition and observed on `resets_secondary_o.rst_por_aon_n[DomainAonSel]`. It also supplies the power manager's slow reset ([Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson); [Earl Grey reset and clock connections](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+    }
+    {
+      name: '''Life cycle root, system root'''
+      desc: '''The root of `rst_lc_n` or of `rst_sys_n` ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) in one power domain; `lc_src` and `sys_src` in the reset list ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+    }
+    {
+      name: '''Root of a leaf'''
+      desc: '''The root that the reset list names as the leaf's parent ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)), in the leaf's power domain.'''
+    }
+    {
+      name: '''Power-on inputs'''
+      desc: '''The two bits of `por_n` ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "There is one root reset signal for each core power domain."): the AON power-on input and the Main power-on input. The AON bit is interpreted as the `aon_pok` of [POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree).'''
+    }
+    {
+      name: '''Power-on reset of a domain'''
+      desc: '''The domain's `por_aon` bit at `resets_secondary`, generated in the secondary partition. The AON bit is the POR root. The Main bit is asserted while the POR root is asserted or the Main power-on input is 0. Its release latency after the Main input rises is not specified ([Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset); [Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
+    }
+    {
+      name: '''POR leaf, life cycle leaf, system leaf'''
+      desc: '''A leaf reset whose root in the leaf table is POR, life cycle or system, and that has no software bit. The shadow leaves are life cycle leaves.'''
+    }
+    {
+      name: '''Software leaf `i`, leaf under software control'''
+      desc: '''The leaf reset controlled by software bit `i`, in the power domain listed in the leaf table. Its root is the life cycle root; this document classifies it as a software leaf rather than a life cycle leaf. For example, bit 1 controls the Main-domain `spi_host0` leaf.'''
+    }
+    {
+      name: '''Check timeout'''
+      desc: '''The interval allowed between a leaf reset assertion and the corresponding root or software request assertion: "A timeout period corresponding to the maximum synchronization delay is used to cover both waits." ([Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)). No specification gives its value, unit or clock.'''
+    }
+    {
+      name: '''Assertion without cause'''
+      desc: '''A leaf reset assertion preceded by more than the check timeout with the leaf, root and software request released, and followed by more than the check timeout with the root and software request still released.'''
+    }
+    {
+      name: '''AON clock'''
+      desc: '''The ungated 200 kHz clock on the secondary partition's `clk_aon_i`. The primary partition receives a gated copy on its own `clk_aon_i`, which may stop during deep sleep; the two ports are not independent clock sources ([Reset-manager partition and clock definitions](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [Earl Grey reset and clock connections](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+    }
+    {
+      name: '''Bus clock and POR clock'''
+      desc: '''The primary partition's `clk_i`, `clk_por_i` and `clk_io_div4_i`, all connected to the same io_div4 clock in Earl Grey. The primary partition forwards them to the secondary partition. They are synchronous copies of one source, not independent clocks; they may stop during deep sleep after reset sequencing ([Earl Grey reset and clock connections](hw/top_earlgrey/data/top_earlgrey.hjson); [Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)).'''
+    }
+    {
+      name: '''Life cycle request, system request'''
+      desc: '''The power manager's request on `pwr` for the life cycle or system tree of one power domain ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Power manager can request for specific domains of the lc/sys reset tree to assert.").'''
+    }
+    {
+      name: '''Software request of a leaf'''
+      desc: '''The reset request asserted when the leaf's bit of `SW_RST_CTRL_N` is 0 ([`SW_RST_CTRL_N`](hw/top_earlgrey/ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)).'''
+    }
+    {
+      name: '''Shadowed leaf'''
+      desc: '''A leaf that the reset list marks `shadowed: true`: `lc` and `lc_io_div4` (key `shadowed` of the reset manager configuration of the top). Each has a shadow leaf in each of its power domains.'''
+    }
+    {
+      name: '''MuBi4True, MuBi4False'''
+      desc: '''The values 6 and 9 of a 4-bit multibit boolean ([prim_mubi_pkg.sv](hw/ip/prim/rtl/prim_mubi_pkg.sv)). They come from the shared primitive package that both ends of a port use; no specification gives them.'''
+    }
+    {
+      name: '''Primary reset'''
+      desc: '''The primary partition's `rst_ni`, connected to the Main-domain `lc_io_div4` leaf. It resets the software reset registers, the primary leaf consistency checks and the alert senders ([Earl Grey reset and clock connections](hw/top_earlgrey/data/top_earlgrey.hjson); [Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)).'''
+    }
+    {
+      name: '''Secondary state reset'''
+      desc: '''The AON-domain `lc_io_div4` leaf, used inside the secondary partition to reset its leaf consistency checks and retained `ERR_CODE` state. It is distinct from the primary reset and from the unused `rst_aon_ni` interface reset ([Reset-manager partition and clock definitions](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [Secondary state-reset wiring](hw/top_earlgrey/ip_autogen/rstmgr/rtl/rstmgr_part_secondary.sv); [Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)).'''
+    }
+    {
+      name: '''Scan mode on'''
+      desc: '''`scanmode_i` is MuBi4True.'''
+    }
+    {
+      name: '''Scan select of a root'''
+      desc: '''The control that selects `scan_rst_ni` instead of a root reset after scan-mode decoding. Each root has its own select.'''
+    }
+    {
+      name: '''Reset request'''
+      desc: '''A life cycle request or a system request of the power manager on `pwr`.'''
+    }
+    {
+      name: '''Software write'''
+      desc: '''A write request on `tl` that is neither an illegal request nor a failed request, and whose `a_mask` selects every byte lane made active by its address and size. Writes blocked by register locks still meet this definition. Requirements that name a software write do not apply to other writes.'''
+    }
+    {
+      name: '''Alert event'''
+      desc: '''One full handshake of an alert on its differential pair ([Differential Alert Signaling](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#differential-alert-signaling): "Alerts are encoded differentially and signaled using a full handshake"). A fatal alert repeats it until reset ([Alerts per Module](doc/contributing/hw/comportability/README.md#alerts-per-module)).'''
+    }
+    {
+      name: '''Illegal request, failed request'''
+      desc: '''A request with an illegal opcode, address, size, mask or write type, or a request with an incorrect integrity code, respectively. The Registers and bus section gives the full definitions.'''
+    }
+    {
+      name: '''Leaf table'''
+      desc: '''The Earl Grey leaf reset instances and their roots, clocks, power domains, generating partitions and software control bits. The top reset list and generated reset-manager configuration define these connections ([Earl Grey reset and clock connections](hw/top_earlgrey/data/top_earlgrey.hjson); [Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
+    }
+    {
+      name: '''`NumSwResets`'''
+      desc: '''The number of software-controlled leaf resets, marked `sw: true` in the reset list. Earl Grey has 10 ([rstmgr.hjson `param_list` NumSwResets](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+    }
+    {
+      name: '''`PorStretchCount`'''
+      desc: '''The count of the power-on stretcher: the number of consecutive cycles of the AON clock for which the AON power-on input must stay 1 before the POR root releases. The value is 32 ([POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree): "The count by default is 32.").'''
+    }
+    {
+      name: '''Filter stages'''
+      desc: '''The stages of the filter that the AON power-on input passes through before the stretcher counts. The filter acts as a synchronizer, and its default is 3 stages ([POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree): "The filter acts as a synchronizer and is by default 3 stages."). The stretcher counts only while every stage is 1 ([POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)).'''
+    }
+    {
+      name: '''`SecMaxSyncDelay`'''
+      desc: '''The maximum synchronization delay used in parent/child reset checks, measured in rising edges of the leaf clock ([rstmgr.hjson `param_list` SecMaxSyncDelay](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)). The value is 2 ([Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), and the top sets no other value.'''
+    }
+    {
+      name: '''`IndicationDelay`'''
+      desc: '''The number of rising edges of an indication clock within which the reset-active indication becomes MuBi4False after its indicated reset releases. The specification does not define its value ([Integration Considerations](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations): "the skew between reset / clock state changes and the indication signals is bounded.").'''
+    }
+    {
+      name: '''Hardware reset request'''
+      desc: '''A hardware-originated reset request, listed as "HW reset Request" in the reset summary, such as an `aon_timer` reset request or an `alert_handler` escalation request ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+    }
+    {
+      name: '''Directed software system reset request'''
+      desc: '''A system reset requested through the `RESET_REQ` register, listed as "Directed SW system reset request" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+    }
+    {
+      name: '''Non-debug-module reset request'''
+      desc: '''A request from `rv_dm`, listed as "Ndm reset request" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). The reset manager has no input from `rv_dm`: it sees the request only through the requests that the power manager raises on `pwr`.'''
+    }
+    {
+      name: '''Low power entry'''
+      desc: '''Deep-sleep entry initiated by a wait-for-interrupt instruction, listed as "SW low power entry" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+    }
+    {
+      name: '''Contract C1'''
+      desc: '''A software request changes only on a rising edge of the primary bus clock or while the primary reset is asserted. The leaf software-reset proof assumes this rule; the top-level request-timing check must prove it.'''
+    }
+    {
+      name: '''`SecCheck`'''
+      desc: '''The parameter that enables reset consistency checks when 1 and disables them when 0. Its Earl Grey value is 1 ([SecCheck parameter](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+    }
+    {
+      name: '''Step'''
+      desc: '''One tick of the proof's fast reference clock. A step need not contain a design-clock edge. Clock inputs may vary only within the relationships defined by the clock assumptions; coupled clocks are not independent inputs.'''
+    }
+    {
+      name: '''`ErrBound`'''
+      desc: '''Eight rising edges of the applicable bus clock, chosen for each planned interval from an invalid state to its FSM error, from a local error to its retained status bit, and from a newly set status bit to the first alert handshake when the primary partition is operating and no handshake is in progress. Alert restart from an already retained bit is checked for eventual progress without this deadline. This is a verification bound, not a specified design latency.'''
+    }
+    {
+      name: '''Indicated reset'''
+      desc: '''One of the 27 generated leaf resets or the two domain power-on roots in `por_aon`. These 29 resets each have a reset-active indication exported through the primary partition's `rst_en` interface. A routed reset copy is not another indicated reset ([Reset Indications for Alert Handler](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler); [Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
+    }
+    {
+      name: '''Indication clock'''
+      desc: '''The clock used by an indicated reset's reset-active indication: its assigned leaf clock for a generated leaf, or the secondary AON clock for either domain's `por_aon` root ([Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
+    }
+  ]
+  groups: [
+    {
+      name: '''Reset topology'''
+      conditions: [
+        '''The topology requirements describe the reset-tree cascade ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)). The cascade from the POR tree is in the requirements of the POR reset tree.'''
+        '''These requirements apply while scan mode is off. A reset is asserted when its value is 0.'''
+        '''The specification gives conflicting descriptions of the root of a software leaf. The cascade list ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) gives a module reset two parents, the life cycle tree and the system tree. The description of the module reset ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) and the reset list give a software leaf only the life cycle root.'''
+        '''The requirement on the system root follows [Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology), so its check waits on whether a software leaf follows the system root as well as the life cycle root.'''
+      ]
+      requirements: [
+        {
+          name: REQ_TOP_01
+          desc: '''Every leaf under software control shall be asserted while the life cycle root of its power domain is asserted.'''
+          source: [
+            '''[Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)'''
+          ]
+          kind: "spec"
+          testpoint: "module_cascade"
+          checks: ["software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)"]
+          why: '''The check requires each software-controlled leaf to remain asserted whenever its domain's life cycle root is asserted, regardless of software writes or leaf clock edges. It detects both a delayed assertion and an incorrect software override of the root reset.'''
+          milestone: "V2"
+          priority: "2"
+          security: false
+          state: "open"
+        }
+        {
+          name: REQ_TOP_02
+          desc: '''Every leaf under software control shall be asserted while the system root of its power domain is asserted.'''
+          source: [
+            '''[Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)'''
+          ]
+          kind: "spec"
+          testpoint: "module_cascade"
+          checks: ["waits: software leaf follows system root"]
+          why: '''When only the system root is asserted, this requirement requires the software-controlled leaves to assert. The configured life cycle parent and `REQ_LEAF_04` prohibit assertion caused by the system root alone. Until the specification resolves that conflict, this check is deferred and _leaf parent equals leaf table root_ excludes this combination for software-controlled leaves.'''
+          milestone: "V2"
+          priority: "2"
+          security: false
+          state: "open: no check in this plan"
+        }
+      ]
+    }
+    {
+      name: '''Leaf reset safeguards'''
+      conditions: [
+        '''The shadow reset requirements apply to the leaves marked as shadowed in the leaf table and verify countermeasure `LEAF.RST.SHADOW` ([rstmgr.hjson `countermeasures` LEAF.RST.SHADOW](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''These requirements apply while scan mode is off. A reset is asserted when its value is 0.'''
+        '''The primary partition is in Main and the secondary partition is in AON. Each leaf consistency checker uses the state reset of its generating partition; the leaf reset itself follows its configured root and software request. Error records use the secondary state reset; alert senders use the primary reset ([Reset-manager partition and clock definitions](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)).'''
+        '''A response through a checker or the error record requires its clock to run and its reset to remain released through the response interval. Alert and exported reset-indication checks observe the primary outputs only while the primary partition is powered. Retained error-state checks continue across primary reset and deep sleep.'''
+        '''The reset consistency requirements apply while `SecCheck` is 1. This condition does not apply to shadow resets or reset-active indications.'''
+        '''A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
+        '''The per-leaf consistency checks implement countermeasure `LEAF.RST.BKGN_CHK` ([rstmgr.hjson `countermeasures` LEAF.RST.BKGN_CHK](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''Each consistency checker uses a sparse state encoding for countermeasure `LEAF.FSM.SPARSE` ([rstmgr.hjson `countermeasures` LEAF.FSM.SPARSE](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''The reset-active indications report all 29 indicated resets to the alert handler: 27 generated leaves and the two domain power-on roots.'''
+        '''The specification says that every leaf reset has a consistency check ([Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)). The checks on the four leaf resets of `lc_io_div4` wait on whether a fault on one of them must raise the consistency error.'''
+      ]
+      requirements: [
+        {
+          name: REQ_SHD_01
+          desc: '''For every shadowed leaf, the reset manager shall drive a separate shadow leaf reset in each power domain of that leaf, with the same root and leaf clock as the leaf.'''
+          source: [
+            '''[Shadow Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets)'''
+            '''[rstmgr.hjson `countermeasures` LEAF.RST.SHADOW](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_shadow"
+          checks: ["shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)", "shadow fault leaves shadowed leaf released (assert_LeafShadow_ShadowFaultLeavesShadowedLeafReleased)", "shadowed fault leaves shadow leaf released (assert_LeafShadow_ShadowedFaultLeavesShadowLeafReleased)"]
+          why: '''The wiring check compares all three shadow leaves with their configured life cycle root, leaf clock, domain, generating partition and output field. Earl Grey has one Main-domain `lc` shadow and AON/Main `lc_io_div4` shadows. Wiring alone does not establish independence: an output that copies its shadowed leaf must fail the separate fault-independence check.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SHD_02a
+          desc: '''An assertion of a shadow leaf reset that its root did not cause shall not assert the leaf reset that it shadows.'''
+          source: [
+            '''[Shadow Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets)'''
+            '''[rstmgr_sec_cm_testplan.hjson `sec_cm_leaf_rst_shadow`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_shadow"
+          checks: ["shadow fault leaves shadowed leaf released (assert_LeafShadow_ShadowFaultLeavesShadowedLeafReleased)"]
+          why: '''The proof frees the shadow leaf output so it can assert while the root remains released. The shadowed leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SHD_02b
+          desc: '''An assertion of a shadowed leaf reset that its root did not cause shall not assert its shadow leaf reset.'''
+          source: [
+            '''[Shadow Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_shadow"
+          checks: ["shadowed fault leaves shadow leaf released (assert_LeafShadow_ShadowedFaultLeavesShadowLeafReleased)"]
+          why: '''The proof frees the shadowed leaf output so it can assert while the root remains released. The shadow leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_01
+          desc: '''When a leaf reset asserts without cause, as the Terms define it, the reset manager shall set `ERR_CODE.RESET_CONSISTENCY_ERR`.'''
+          source: [
+            '''[Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)'''
+            '''!!ERR_CODE.RESET_CONSISTENCY_ERR'''
+          ]
+          kind: "spec"
+          testpoint: "cnsty_fault"
+          checks: ["waits: assertion without cause gives consistency error", "consistency error sets consistency error bit (assert_CnstyFault_ConsistencyErrorSetsConsistencyErrorBit)", "waits: every leaf output has its check", "waits: life cycle div4 leaves checked", "waits: fault after software resets detected"]
+          why: '''The error propagation check requires a consistency error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. The detection checks remain blocked by the unspecified check timeout. Checking the four life cycle io_div4 outputs also requires a decision on whether faults on those outputs must raise the error. Detection after software resets additionally depends on when a stored software request must cease to count as a cause. Error propagation covers error sources from both partitions and observes their shared retained record in the secondary partition.'''
+          milestone: "V2S"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_02
+          desc: '''The reset manager shall not set `ERR_CODE.RESET_CONSISTENCY_ERR` while every leaf reset is asserted whenever its root is asserted, and every assertion of every leaf reset follows its root or its software request.'''
+          source: [
+            '''[Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)'''
+          ]
+          kind: "spec"
+          testpoint: "cnsty_no_false"
+          checks: ["no consistency error from held requests (assert_CnstyNoFalse_NoConsistencyErrorFromHeldRequests)", "waits: no consistency error from free requests", "no consistency error bit without error (assert_CnstyNoFalse_NoConsistencyErrorBitWithoutError)", "no consistency error for following leaf (assert_CnstyNoFalse_NoConsistencyErrorForFollowingLeaf)", "checks watch their own leaf's causes (assert_CnstyNoFalse_ChecksWatchTheirOwnLeafsCauses)", "waits: software writes give no consistency error", "no consistency error from long holds (assert_CnstyNoFalse_NoConsistencyErrorFromLongHolds)", "isolation adds no consistency or FSM error (assert_SplitPower_IsolationAddsNoConsistencyOrFsmError)"]
+          why: '''For a leaf without a software reset bit, the per-leaf check requires no consistency error during a reset sequence, and the register check prevents the error bit from being set without an error. For a software-controlled leaf, verification depends on the permitted timing of software writes. Checks that constrain the request hold time do not establish the unrestricted requirement. The unrestricted-write check also awaits clarification of whether software may raise a fatal alert after locking the alert test. The split-power check additionally requires modeled isolation entry, exit and wake-up to leave a clear record unchanged when no corresponding fault occurs.'''
+          milestone: "V2S"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_03
+          desc: '''While `ERR_CODE.RESET_CONSISTENCY_ERR` is 1 and the primary partition is powered with its reset released, the reset manager shall send the fatal alert `fatal_cnsty_fault`.'''
+          source: [
+            '''[rstmgr.hjson `alert_list` fatal_cnsty_fault](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[rstmgr_sec_cm_testplan.hjson `sec_cm_leaf_rst_bkgn_chk`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["consistency error bit sends its alert (assert_ErrorAlert_ConsistencyErrorBitSendsItsAlert)", "waits: consistency alert repeats within handshake pause", "retained error restarts its alert (assert_ErrorAlert_RetainedErrorRestartsItsAlert)"]
+          why: '''The forward check requires a `fatal_cnsty_fault` handshake to start within `ErrBound` bus-clock edges after `ERR_CODE.RESET_CONSISTENCY_ERR` rises while the primary is operating and no handshake is in progress. A separate restart check requires eventual alert delivery after primary-reset release with the bit already set in the secondary partition; it does not apply a new deadline to that wake-up response. Repetition requires a running primary clock and a receiver that completes handshakes. The bounded repetition check still awaits a definition of handshake completion.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_04
+          desc: '''Once `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, it shall stay 1 until the secondary state reset asserts.'''
+          source: [
+            '''[Alert Hardware Implementation](doc/contributing/hw/comportability/README.md#alert-hardware-implementation)'''
+            '''!!ERR_CODE'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["consistency error bit is sticky (assert_ErrorAlert_ConsistencyErrorBitIsSticky)"]
+          why: '''The check observes the retained `ERR_CODE.RESET_CONSISTENCY_ERR` state in the secondary partition and requires it to remain set at every proof step while the secondary state reset is released. A primary reset, a software write or deassertion of the originating error must not clear the record. The split-power check extends this observation across Main power-down and wake-up.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_05
+          desc: '''When the state of a leaf reset's check takes a value that is not one of its valid states, the reset manager shall set `ERR_CODE.FSM_ERR`.'''
+          source: [
+            '''[rstmgr.hjson `countermeasures` LEAF.FSM.SPARSE](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''!!ERR_CODE.FSM_ERR'''
+            '''[rstmgr_sec_cm_testplan.hjson `sec_cm_leaf_fsm_sparse`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "cnsty_fsm"
+          checks: ["waits: invalid check state gives FSM error", "FSM error sets FSM error bit (assert_CnstyFsm_FsmErrorSetsFsmErrorBit)"]
+          why: '''The state-fault check frees the consistency checker's state and requires an FSM error for every invalid value held for at least one rising edge of `clk_i`. That check awaits the definition of the valid state encodings. The separate propagation check requires the FSM error to set `ERR_CODE.FSM_ERR`. Error propagation covers error sources from both partitions and observes their shared retained record in the secondary partition.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_06
+          desc: '''While `ERR_CODE.FSM_ERR` is 1 and the primary partition is powered with its reset released, the reset manager shall send the fatal alert `fatal_fault`.'''
+          source: [
+            '''[rstmgr.hjson `alert_list` fatal_fault](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["FSM error bit sends its alert (assert_ErrorAlert_FsmErrorBitSendsItsAlert)", "waits: FSM alert repeats within handshake pause", "retained error restarts its alert (assert_ErrorAlert_RetainedErrorRestartsItsAlert)"]
+          why: '''The forward check requires a `fatal_fault` handshake to start within `ErrBound` bus-clock edges after `ERR_CODE.FSM_ERR` rises while the primary is operating and no handshake is in progress. A separate restart check requires eventual alert delivery after primary-reset release with the bit already set in the secondary partition; it does not apply a new deadline to that wake-up response. Repetition requires a running primary clock and a receiver that completes handshakes. The bounded repetition check still awaits a definition of handshake completion.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_07
+          desc: '''Once `ERR_CODE.FSM_ERR` is 1, it shall stay 1 until the secondary state reset asserts.'''
+          source: [
+            '''[Alert Hardware Implementation](doc/contributing/hw/comportability/README.md#alert-hardware-implementation)'''
+            '''!!ERR_CODE'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["FSM error bit is sticky (assert_ErrorAlert_FsmErrorBitIsSticky)"]
+          why: '''The check observes the retained `ERR_CODE.FSM_ERR` state in the secondary partition and requires it to remain set at every proof step while the secondary state reset is released. A primary reset, a software write or deassertion of the originating error must not clear the record. The split-power check extends this observation across Main power-down and wake-up.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_08
+          desc: '''Once the reset manager sends a fatal alert because a bit of `ERR_CODE` is 1, it shall keep sending that alert while the primary partition remains powered and its reset remains released.'''
+          source: [
+            '''[Alerts per Module](doc/contributing/hw/comportability/README.md#alerts-per-module)'''
+            '''[Alert Hardware Implementation](doc/contributing/hw/comportability/README.md#alert-hardware-implementation)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["consistency error bit is sticky (assert_ErrorAlert_ConsistencyErrorBitIsSticky)", "waits: consistency alert repeats within handshake pause", "FSM error bit is sticky (assert_ErrorAlert_FsmErrorBitIsSticky)", "waits: FSM alert repeats within handshake pause", "consistency error bit sends its alert (assert_ErrorAlert_ConsistencyErrorBitSendsItsAlert)", "FSM error bit sends its alert (assert_ErrorAlert_FsmErrorBitSendsItsAlert)", "integrity error record sends and repeats its alert (assert_ErrorAlert_IntegrityErrorRecordSendsAndRepeatsItsAlert)", "retained error restarts its alert (assert_ErrorAlert_RetainedErrorRestartsItsAlert)"]
+          why: '''Each fatal sender must repeat handshakes until the primary reset asserts or its power is removed. The error record has a different lifetime: it remains set until the secondary state reset asserts. The checks seed all three error causes separately, including `ERR_CODE.REG_INTG_ERR` through its error-source input; they do not verify integrity-code detection. After the primary wakes and leaves reset, the restart check requires each retained cause to resume alerting without a new error pulse. Repetition assumes a running primary clock and a receiver that completes handshakes; its pause bound remains unspecified.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_09
+          desc: '''The reset manager shall not set `ERR_CODE.FSM_ERR` while the state of every leaf reset's check stays one of its valid states.'''
+          source: [
+            '''!!ERR_CODE.FSM_ERR'''
+            '''[rstmgr.hjson `countermeasures` LEAF.FSM.SPARSE](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "cnsty_fsm"
+          checks: ["waits: no FSM error from valid states", "no FSM error without state fault (assert_CnstyFsm_NoFsmErrorWithoutStateFault)", "no FSM error bit without error (assert_CnstyFsm_NoFsmErrorBitWithoutError)", "isolation adds no consistency or FSM error (assert_SplitPower_IsolationAddsNoConsistencyOrFsmError)"]
+          why: '''With no injected state fault, _no FSM error without state fault_ requires no FSM error. A separate check allows an error only after an invalid state value when the state is free; that check awaits the definition of valid state encodings. The register check prevents `ERR_CODE.FSM_ERR` from being set without an FSM error. The split-power check additionally requires modeled isolation entry, exit and wake-up to leave a clear record unchanged when no corresponding fault occurs.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_CNS_10
+          desc: '''When the root of a leaf reset asserts and the leaf reset stays released for longer than the check timeout, the reset manager shall set `ERR_CODE.RESET_CONSISTENCY_ERR`.'''
+          source: [
+            '''[Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)'''
+            '''!!ERR_CODE.RESET_CONSISTENCY_ERR'''
+          ]
+          kind: "spec"
+          testpoint: "cnsty_fault"
+          checks: ["waits: unfollowed root gives consistency error", "consistency error sets consistency error bit (assert_CnstyFault_ConsistencyErrorSetsConsistencyErrorBit)", "waits: every leaf output has its check", "waits: life cycle div4 leaves checked"]
+          why: '''The fault-injection check holds a leaf output released after its root asserts and requires a consistency error. A separate check requires that error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. Detection and per-output connectivity checks await the check timeout. The four life cycle io_div4 outputs also require clarification of whether faults on them must raise the error. Error propagation covers error sources from both partitions and observes their shared retained record in the secondary partition.'''
+          milestone: "V2S"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_IND_01
+          desc: '''For each indicated reset, its reset-active indication shall be MuBi4True in every cycle in which that reset is asserted.'''
+          source: [
+            '''[Reset Indications for Alert Handler](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "rst_en"
+          checks: ["indication equals MuBi4True while reset asserted (assert_RstEn_IndicationEqualsMuBi4TrueWhileResetAsserted)", "reset drives its own indication field (assert_RstEn_ResetDrivesItsOwnIndicationField)"]
+          why: '''The indication must equal MuBi4True whenever its corresponding reset is asserted, including assertions without a clock edge. The check covers all 29 indications at the powered primary output, including the two power-on roots generated in the secondary partition. The wiring check confirms the identity of each reset and the routing of secondary indications through the partition crossing.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_IND_02a
+          desc: '''After an indicated reset releases, its reset-active indication shall become MuBi4False within `IndicationDelay` rising edges of its indication clock.'''
+          source: [
+            '''[Reset Indications for Alert Handler](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)'''
+            '''[Integration Considerations](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "rst_en"
+          checks: ["waits: indication turns MuBi4False after reset release", "reset drives its own indication field (assert_RstEn_ResetDrivesItsOwnIndicationField)"]
+          why: '''The timing check counts rising edges of the indication clock after reset release and requires MuBi4False within `IndicationDelay` edges. Generated leaves use their assigned leaf clock; both power-on roots use the secondary AON clock. The latency remains unresolved until `IndicationDelay` is specified. The wiring check covers all 29 primary output fields and their sources, but does not establish the missing deadline.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_IND_02b
+          desc: '''While an indicated reset stays released, its reset-active indication shall stay MuBi4False once it has become MuBi4False.'''
+          source: [
+            '''[Reset Indications for Alert Handler](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "rst_en"
+          checks: ["indication stays MuBi4False while reset released (assert_RstEn_IndicationStaysMuBi4FalseWhileResetReleased)", "reset drives its own indication field (assert_RstEn_ResetDrivesItsOwnIndicationField)"]
+          why: '''Once an indication becomes MuBi4False, the check requires it to remain MuBi4False until its indicated reset asserts again. This applies to all 27 leaf indications and both domain power-on indications, observed at the primary output while Main is powered. The wiring check verifies each field's source, including the secondary-to-primary crossing.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_IND_03
+          desc: '''The reset-active indication of each indicated reset shall be MuBi4True or MuBi4False in every cycle.'''
+          source: [
+            '''[Reset Indications for Alert Handler](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)'''
+            '''[prim_mubi_pkg.sv](hw/ip/prim/rtl/prim_mubi_pkg.sv)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "rst_en"
+          checks: ["indication is MuBi4True or MuBi4False (assert_RstEn_IndicationIsMuBi4TrueOrMuBi4False)", "reset drives its own indication field (assert_RstEn_ResetDrivesItsOwnIndicationField)"]
+          why: '''Every one of the 29 reset-active indications must have a valid MuBi4True or MuBi4False encoding while the primary output is observable, including the interval before `IndicationDelay` expires. The wiring check maps each field to its indicated reset. An intermediate invalid encoding violates this requirement even if the indication later reaches the correct value.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SPLIT_01
+          desc: '''A reset of the primary partition, including a deep-sleep power-down, shall not clear any set bit of `ERR_CODE` while the secondary state reset remains released.'''
+          source: [
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+            '''!!ERR_CODE'''
+          ]
+          kind: "spec"
+          testpoint: "split_power"
+          checks: ["error record survives primary reset (assert_SplitPower_ErrorRecordSurvivesPrimaryReset)", "error record survives deep sleep (assert_SplitPower_ErrorRecordSurvivesDeepSleep)"]
+          why: '''The checks first set each error-record bit through its corresponding error input, then assert only the primary reset or exercise Main power-down, isolation and wake-up. They observe the secondary state throughout and compare the register readback after wake-up. No new error is needed to retain a set bit. This checks retention of `REG_INTG_ERR` as well as the two leaf-error bits; detection of a bus-integrity fault remains outside scope.'''
+          milestone: "V2S"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+      ]
+    }
+    {
+      name: '''Reset trees'''
+      conditions: [
+        '''The reset-tree requirements apply to both power-on inputs and every leaf reset.'''
+        '''These requirements apply while scan mode is off, for each leaf and power domain listed in the leaf table. A reset is asserted when its value is 0.'''
+        '''POR leaves now exist in both power domains. A Main-domain POR leaf can assert when the Main power-on input falls, even if the AON input remains 1. The leaf table identifies the required domain and generating partition ([Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
+        '''Leaf-output checks observe the generating partition while it is powered. The split-power checks separately model Main power-down, isolation and wake-up; they continue to observe the retained secondary state and AON leaf outputs.'''
+        '''A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
+        '''The software reset index `i` ranges from 0 to `NumSwResets` - 1.'''
+        '''The specification gives conflicting descriptions of which tree a non-debug-module reset request asserts outside the states PROD and PROD_END. The table of reset requests ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)) gives the life cycle tree, and the note below it ([Reset Information](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-information)) gives the system tree.'''
+        '''The requirements on a non-debug-module reset request follow [Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary), so their checks wait on which tree such a request asserts.'''
+        '''The specification gives conflicting descriptions of which blocks software can reset. [Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets) and [Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology) name `spi_device`, `usbdev`, `spi_host` and `i2c`, and the reset list also marks `i3c0` and `i3c1` ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+        '''The requirements follow the reset list, because the specification says that the system decides how many leaf resets there are ([Output Leaf Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)).'''
+      ]
+      requirements: [
+        {
+          name: REQ_POR_01
+          desc: '''While the AON power-on input is 0, every leaf reset in every power domain shall be asserted, without waiting for a clock edge.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset)'''
+          ]
+          kind: "spec"
+          testpoint: "por_assert"
+          checks: ["AON input 0 asserts POR root (assert_PorAssert_AonInput0AssertsPorRoot)", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The checks require the POR root, the Main domain's power-on reset and both roots in each domain to be asserted whenever the AON power-on input is 0, without waiting for a clock edge. The leaf checks then require each leaf to be asserted with its root. Together, these checks detect an omitted reset or a clock-dependent assertion anywhere along the reset path.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_02
+          desc: '''No leaf reset shall release before the AON power-on input has been 1 for `PorStretchCount` consecutive cycles of the AON clock.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[rstmgr_testplan.hjson `reset_stretcher`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "por_release"
+          checks: ["POR root holds for stretch count (assert_PorRelease_PorRootHoldsForStretchCount)", "waits: POR release counts the filter stages", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The stretch check prohibits POR root release before `PorStretchCount` consecutive AON clock edges have elapsed since the input last returned to 1. Downstream roots and leaves must remain asserted while their parents are asserted. Whether the earliest release must also include the filter stages remains a specification question.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_03a
+          desc: '''A 0 of any length on the AON power-on input, at any time, shall assert every leaf reset again.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset)'''
+          ]
+          kind: "spec"
+          testpoint: "por_assert"
+          checks: ["AON input 0 asserts POR root (assert_PorAssert_AonInput0AssertsPorRoot)", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: POR leaves assert despite stuck select"]
+          why: '''The checks require every root to reassert even when the AON input is 0 for less than one AON clock period. Filtering out that interval would violate the requirement. Fault injection at a root's scan select remains blocked by the question of whether the scan countermeasure covers a stuck select.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_03b
+          desc: '''After a 0 of any length on the AON power-on input, no leaf reset shall release before the input has stayed 1 for `PorStretchCount` consecutive cycles of the AON clock after that 0.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "por_release"
+          checks: ["POR root holds for stretch count (assert_PorRelease_PorRootHoldsForStretchCount)", "waits: POR release counts the filter stages", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The stretch interval restarts after every interval with the AON input at 0, including one entirely between AON clock edges. A design that continues counting through that interval could release early and fail the check. Whether the release bound must also include the filter stages remains unspecified.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_04
+          desc: '''Once the AON power-on input stays 1, a POR leaf shall release provided the power-on input of its own domain also stays 1.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "por_release"
+          checks: ["POR root eventually releases (assert_PorRelease_PorRootEventuallyReleases)", "Main power-on reset eventually releases (assert_PorMain_MainPowerOnResetEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''With the AON input held at 1 and the secondary AON clock running, the POR root must eventually release. A Main-domain POR leaf additionally depends on the Main power-on reset releasing; the release rule after the Main input rises remains unresolved under `REQ_POR_06`. Once the domain root releases, the leaf must release within `SecMaxSyncDelay` rising edges of its own clock. The AON-root and leaf results alone do not close the Main power-on release gap.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_05
+          desc: '''While the Main power-on input is 0, every leaf reset of the Main domain shall be asserted.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''[Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset)'''
+          ]
+          kind: "spec"
+          testpoint: "por_main"
+          checks: ["Main input 0 asserts power-on reset (assert_PorMain_MainInput0AssertsPowerOnReset)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''Whenever the Main power-on input is 0, the checks require the Main domain's power-on reset and both of its roots to be asserted. Every Main-domain leaf has one of those roots and must remain asserted with it.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_06
+          desc: '''Once the Main power-on input stays 1 and the POR root has released, the Main power-on input shall no longer hold any leaf reset of the Main domain asserted.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec silent"
+          testpoint: "por_main"
+          checks: ["Main power-on reset eventually releases (assert_PorMain_MainPowerOnResetEventuallyReleases)", "waits: Main power-on reset releases after input"]
+          why: '''When the Main input remains 1 throughout the run, the first check requires the Main domain's power-on reset to release after the POR root. This excludes a domain that remains in reset indefinitely. The separate case in which the Main input returns from 0 to 1 awaits a specified release rule.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_POR_07
+          desc: '''A POR leaf shall not assert while the AON power-on input and the power-on input of its own domain both stay 1.'''
+          source: [
+            '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "por_assert"
+          checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "only inputs assert Main power-on reset (assert_PorMain_OnlyInputsAssertMainPowerOnReset)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The root check excludes a new AON POR-root assertion while the AON input stays 1. For Main-domain POR leaves, the Main power-on reset may also assert when the Main input falls. The Main-root check permits only these power-on causes, and the leaf checks require the configured domain root. Power-manager life cycle and system requests must not assert a POR leaf.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LC_01a
+          desc: '''Once the power manager raises the life cycle request of a power domain, every life cycle leaf of that domain shall assert.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''[Life Cycle Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree)'''
+            '''No specification states the delay from the request to the assertion of the leaves.'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: requested leaves assert despite stuck select", "life cycle root is reported (assert_RootReport_LifeCycleRootIsReported)"]
+          why: '''With the domain's life cycle request held asserted and the io_div4 clock inputs running, the root check requires its life cycle root to assert. Each life cycle leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LC_01b
+          desc: '''While the power manager keeps the life cycle request of a power domain raised, every life cycle leaf of that domain shall stay asserted once it has asserted.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["life cycle root holds while requested (assert_RootAssert_LifeCycleRootHoldsWhileRequested)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''Once asserted, the life cycle root must remain asserted while its domain's request remains raised. Each life cycle leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LC_02
+          desc: '''A life cycle leaf of a power domain shall not assert while the power-on reset of that domain stays released, unless the power manager has raised the life cycle request of that domain since the leaf last released.'''
+          source: [
+            '''[Life Cycle Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "only inputs assert Main power-on reset (assert_PorMain_OnlyInputsAssertMainPowerOnReset)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: root upset asserts no leaf"]
+          why: '''The root check prohibits life cycle-root assertion while the domain's power-on reset is released and no life cycle request has occurred since the root last released. Each life cycle leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LC_03
+          desc: '''When the power manager clears the life cycle request of a power domain and keeps it cleared, while the power-on reset of that domain stays released, every life cycle leaf of that domain shall release.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''[Fast Clock Domain FSM](hw/top_earlgrey/ip_autogen/pwrmgr/doc/theory_of_operation.md#fast-clock-domain-fsm)'''
+          ]
+          kind: "spec"
+          testpoint: "root_release"
+          checks: ["life cycle root eventually releases (assert_RootRelease_LifeCycleRootEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the life cycle root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LC_04
+          desc: '''The reset manager shall report to the power manager on `pwr`, for each power domain, whether the life cycle root of that domain is asserted.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''[Fast Clock Domain FSM](hw/top_earlgrey/ip_autogen/pwrmgr/doc/theory_of_operation.md#fast-clock-domain-fsm)'''
+            '''[Reset-manager DV checks](hw/top_earlgrey/ip_autogen/rstmgr/dv/README.md)'''
+            '''[Power-manager reset response type](hw/top_earlgrey/ip_autogen/pwrmgr/rtl/pwrmgr_pkg.sv)'''
+          ]
+          kind: "spec"
+          testpoint: "root_report"
+          checks: ["life cycle root is reported (assert_RootReport_LifeCycleRootIsReported)"]
+          why: '''The interface wiring check compares every domain bit of the life cycle root report with the corresponding root in the secondary partition. The DV description identifies these root-source outputs, and the power-manager interface type defines their fields. This is a check of the reported signal identity; it does not impose an additional clocked reporting latency.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open: no check in this plan"
+        }
+        {
+          name: REQ_SYS_01a
+          desc: '''Once the power manager raises the system request of a power domain, every system leaf of that domain shall assert.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''No specification states the delay from the request to the assertion of the leaves.'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: requested leaves assert despite stuck select", "system root is reported (assert_RootReport_SystemRootIsReported)"]
+          why: '''With the domain's system request held asserted and the io_div4 clock inputs running, the root check requires its system root to assert. Each system leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SYS_01b
+          desc: '''While the power manager keeps the system request of a power domain raised, every system leaf of that domain shall stay asserted once it has asserted.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["system root holds while requested (assert_RootAssert_SystemRootHoldsWhileRequested)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''Once asserted, the system root must remain asserted while its domain's request remains raised. Each system leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SYS_02
+          desc: '''A system leaf of a power domain shall not assert while the power-on reset of that domain stays released, unless the power manager has raised the system request of that domain since the leaf last released.'''
+          source: [
+            '''[Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)'''
+            '''[System Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)'''
+            '''[Life Cycle Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "root_assert"
+          checks: ["unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "only inputs assert Main power-on reset (assert_PorMain_OnlyInputsAssertMainPowerOnReset)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: root upset asserts no leaf"]
+          why: '''The root check prohibits system-root assertion while the domain's power-on reset is released and no system request has occurred since the root last released. Each system leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SYS_03
+          desc: '''When the power manager clears the system request of a power domain and keeps it cleared, while the power-on reset of that domain stays released, every system leaf of that domain shall release.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+          ]
+          kind: "spec"
+          testpoint: "root_release"
+          checks: ["system root eventually releases (assert_RootRelease_SystemRootEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the system root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SYS_04
+          desc: '''The reset manager shall report to the power manager on `pwr`, for each power domain, whether the system root of that domain is asserted.'''
+          source: [
+            '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
+            '''[Reset-manager DV checks](hw/top_earlgrey/ip_autogen/rstmgr/dv/README.md)'''
+            '''[Power-manager reset response type](hw/top_earlgrey/ip_autogen/pwrmgr/rtl/pwrmgr_pkg.sv)'''
+          ]
+          kind: "spec"
+          testpoint: "root_report"
+          checks: ["system root is reported (assert_RootReport_SystemRootIsReported)"]
+          why: '''The interface wiring check compares every domain bit of the system root report with the corresponding root in the secondary partition. The DV description identifies these root-source outputs, and the power-manager interface type defines their fields. This is a check of the reported signal identity; it does not impose an additional clocked reporting latency.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open: no check in this plan"
+        }
+        {
+          name: REQ_LEAF_01
+          desc: '''A leaf reset shall be asserted while its root is asserted in the leaf's power domain, without waiting for an edge of its leaf clock.'''
+          source: [
+            '''[Output Leaf Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)'''
+            '''[Details and rationale for asynchronous active low reset strategy](doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_assert"
+          checks: ["leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
+          why: '''The leaf check requires the output to be asserted whenever its parent input is asserted, including steps without a leaf-clock edge. Wiring checks compare the parent with the configured root, domain and generating partition, and the output with its field in `resets` or `resets_secondary`. The same checks apply to shadow leaves. Routing a leaf through both partition outputs does not create a second generator.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LEAF_02
+          desc: '''A leaf reset shall release no earlier than the first rising edge of its leaf clock after its root releases.'''
+          source: [
+            '''[Details and rationale for asynchronous active low reset strategy](doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_release"
+          checks: ["leaf release waits for clock edge (assert_LeafRelease_LeafReleaseWaitsForClockEdge)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
+          why: '''The release check permits deassertion only on a rising leaf clock edge after the step in which the root releases. It rejects both simultaneous root and leaf release and release without a leaf clock edge. Wiring checks confirm that the observed clock is the configured leaf clock.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LEAF_03
+          desc: '''A leaf reset shall release within `SecMaxSyncDelay` rising edges of its leaf clock after its root releases, while its software request, if it has one, stays released.'''
+          source: [
+            '''[Output Leaf Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)'''
+            '''[Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_release"
+          checks: ["leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
+          why: '''The check counts rising leaf clock edges after the root and software request have both released. The leaf must be released by the end of `SecMaxSyncDelay` edges; remaining asserted beyond that bound violates the requirement.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_LEAF_04
+          desc: '''A leaf reset shall not assert while its root stays released and its software request, if it has one, has stayed released for at least `SecMaxSyncDelay` rising edges of its leaf clock.'''
+          source: [
+            '''[Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_assert"
+          checks: ["leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
+          why: '''The leaf may assert only while its parent input is asserted or a software request is recent. A recent request is asserted now, or has been released for fewer than `SecMaxSyncDelay` rising leaf clock edges. The wiring check excludes software-controlled leaves when only the system root is asserted, pending resolution of whether that root must reset them.'''
+          milestone: "V1"
+          priority: "1"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_PD_01
+          desc: '''While the power manager raises both the life cycle and the system requests of the Main domain, every life cycle, system and software-controlled leaf reset of the Main domain shall be asserted.'''
+          source: [
+            '''[Power Domains and Reset Trees](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#power-domains-and-reset-trees)'''
+            '''No specification states the delay from the requests to the assertion of the leaves.'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "power_domains"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "life cycle root holds while requested (assert_RootAssert_LifeCycleRootHoldsWhileRequested)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "system root holds while requested (assert_RootAssert_SystemRootHoldsWhileRequested)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The root checks assert the Main life cycle and system roots in response to their requests, and the leaf checks propagate those roots to the configured Main leaves, including software-controlled leaves. Main-domain POR leaves are excluded because these requests do not assert their power-on parent; they assert when a power-on input falls.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_PD_02
+          desc: '''A reset of the Main domain alone shall not assert any leaf reset of the AON domain. A reset of the Main domain alone is the Main power-on input at 0, or requests on `pwr` for the Main domain only.'''
+          source: [
+            '''[Power Domains and Reset Trees](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#power-domains-and-reset-trees)'''
+            '''[Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "power_domains"
+          checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "Main power cycle leaves AON resets released (assert_SplitPower_MainPowerCycleLeavesAonResetsReleased)"]
+          why: '''Every AON leaf is generated in the secondary partition from an AON-domain root and has no software request. The root checks exclude AON assertions caused solely by the Main power-on input or a request for Main. The split-power task observes these AON outputs during Main power-down and wake-up, with AON roots released and the documented isolation model applied.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_01a
+          desc: '''Once bit `i` of `SW_RST_CTRL_N` has been 0 for `SecMaxSyncDelay` rising edges of the leaf clock of software leaf `i`, that leaf shall be asserted.'''
+          source: [
+            '''!!SW_RST_CTRL_N'''
+            '''[rstmgr_testplan.hjson `sw_rst`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software request asserts its leaf (assert_LeafSwRst_SoftwareRequestAssertsItsLeaf)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
+          why: '''The leaf check requires assertion once the software request has remained asserted for `SecMaxSyncDelay` rising leaf clock edges. Wiring checks confirm the request's connection to bit `i` of `SW_RST_CTRL_N` and the configured leaf clock. The leaf proof assumes the software-request timing contract C1, which the top-level _request changes only on register clock_ check must prove.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_01b
+          desc: '''Once software leaf `i` is asserted while bit `i` of `SW_RST_CTRL_N` is 0, it shall stay asserted while the bit stays 0.'''
+          source: [
+            '''!!SW_RST_CTRL_N'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["leaf held while software request holds (assert_LeafSwRst_LeafHeldWhileSoftwareRequestHolds)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
+          why: '''Once both the leaf and its software request are asserted, the leaf must remain asserted until the request releases. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_02
+          desc: '''When bit `i` of `SW_RST_CTRL_N` returns to 1 while the root of software leaf `i` is released, that leaf shall release within `SecMaxSyncDelay` rising edges of its leaf clock.'''
+          source: [
+            '''!!SW_RST_CTRL_N'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software leaf releases within sync delay (assert_LeafSwRst_SoftwareLeafReleasesWithinSyncDelay)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
+          why: '''With the root released, the check counts rising leaf clock edges after the software request releases. The leaf must release within `SecMaxSyncDelay` edges. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_03
+          desc: '''Bit `i` of `SW_RST_CTRL_N` shall assert no leaf reset other than software leaf `i`.'''
+          source: [
+            '''!!SW_RST_CTRL_N'''
+            '''[rstmgr_testplan.hjson `sw_rst_cg`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)"]
+          why: '''The wiring check requires bit `i` to control only its assigned leaf, and the leaf check allows assertion only from that leaf's own root or software request. An unintended reset of another leaf violates at least one of these checks.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_04a
+          desc: '''The leaves under software control shall be the `NumSwResets` leaves that the reset list marks `sw: true` (the leaf table).'''
+          source: [
+            '''[top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)'''
+            '''[rstmgr.hjson `param_list` NumSwResets](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)"]
+          why: '''The wiring check compares every leaf's software-request connection with the leaf table. Each of the ten software-controlled leaves must receive its assigned bit; all other leaves must have no software request. A missing or unexpected connection violates the check.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_04b
+          desc: '''Bit `i` of `SW_RST_CTRL_N` shall control the `i`-th leaf that the reset list marks `sw: true`, in the list's order (the leaf table).'''
+          source: [
+            '''[top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)'''
+            '''!!SW_RST_CTRL_N'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)"]
+          why: '''The wiring check compares the connection of bit `i` with the `i`-th software-controlled leaf in reset-list order. Swapping two software reset bits therefore violates the check.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_05
+          desc: '''A software write to bit `i` of `SW_RST_CTRL_N` shall leave the bit unchanged while bit `i` of `SW_RST_REGWEN` is 0.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+            '''[Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_lock"
+          checks: ["locked software bit keeps its value (assert_SwRstLock_LockedSoftwareBitKeepsItsValue)", "waits: locked bit keeps value after upset"]
+          why: '''While a lock bit is 0, the corresponding control bit must retain its value across every software write. A separate fault-injection check awaits clarification of whether the lock must resist a single upset.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_06
+          desc: '''A software write to bit `i` of `SW_RST_CTRL_N` shall set the bit to the written value while bit `i` of `SW_RST_REGWEN` is 1.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_ctrl"
+          checks: ["unlocked software bit takes written value (assert_SwRstCtrl_UnlockedSoftwareBitTakesWrittenValue)"]
+          why: '''The check compares the stored control bit with the corresponding write-data bit recorded by the testbench. An unlocked bit that retains its old value or captures a different bit violates the check.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_07a
+          desc: '''A software write of 0 to bit `i` of `SW_RST_REGWEN` shall clear the bit.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+            '''[Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_lock"
+          checks: ["write of 0 clears lock bit (assert_SwRstLock_WriteOf0ClearsLockBit)"]
+          why: '''After a software write with 0 in the selected position, the corresponding lock bit must be 0. This checks that software can disable further writes to the control bit.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_07b
+          desc: '''A software write of 1 to bit `i` of `SW_RST_REGWEN` shall leave the bit unchanged.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+            '''[Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_lock"
+          checks: ["lock bit changes only by clearing (assert_SwRstLock_LockBitChangesOnlyByClearing)"]
+          why: '''A software write of 1 must leave the lock bit unchanged. In particular, it must not set a cleared lock bit and re-enable writes to the control bit.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_08
+          desc: '''Bit `i` of `SW_RST_REGWEN` shall lock no bit of `SW_RST_CTRL_N` other than bit `i`.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+            '''!!SW_RST_CTRL_N'''
+            '''[Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_ctrl"
+          checks: ["unlocked software bit takes written value (assert_SwRstCtrl_UnlockedSoftwareBitTakesWrittenValue)"]
+          why: '''The write check for bit `i` applies regardless of the values of the other lock bits. If clearing another lock bit incorrectly prevents this write, the control bit will differ from the expected write value.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_09
+          desc: '''After the primary reset, every bit of `SW_RST_CTRL_N` shall be 1.'''
+          source: [
+            '''!!SW_RST_CTRL_N.VAL'''
+            '''[Register Reinitialization](util/reggen/README.md#register-reinitialization)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_ctrl"
+          checks: ["software bit equals 1 after reset (assert_SwRstCtrl_SoftwareBitEquals1AfterReset)"]
+          why: '''The check compares every control bit with 1 in the first step after the primary reset. A bit that instead resets to 0 would request a software reset of its leaf and violate the check. The same reset value is required after a deep-sleep power-down; software must reprogram any non-default control value after wake-up.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_10
+          desc: '''After the primary reset, every bit of `SW_RST_REGWEN` shall be 1.'''
+          source: [
+            '''!!SW_RST_REGWEN.EN'''
+            '''[Register Reinitialization](util/reggen/README.md#register-reinitialization)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_lock"
+          checks: ["lock bit equals 1 after reset (assert_SwRstLock_LockBitEquals1AfterReset)"]
+          why: '''The check compares every lock bit with 1 in the first step after the primary reset. A cleared bit would incorrectly prevent software from writing the corresponding control bit. The same reset value is required after a deep-sleep power-down; a lock set before sleep is not retained in the primary partition.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_11a
+          desc: '''No hardware event other than the primary reset shall change `SW_RST_CTRL_N`.'''
+          source: [
+            '''!!SW_RST_CTRL_N'''
+            '''[Type RW](util/reggen/README.md#type-rw)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_ctrl"
+          checks: ["software bit changes only on write (assert_SwRstCtrl_SoftwareBitChangesOnlyOnWrite)"]
+          why: '''While the primary partition is powered and its reset is released, a control bit may change only at an edge that accepts a software write. A root or power-manager request can change it only by asserting the primary reset; it must not update the register directly.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_11b
+          desc: '''No hardware event other than the primary reset shall change `SW_RST_REGWEN`.'''
+          source: [
+            '''!!SW_RST_REGWEN'''
+            '''[Type RW](util/reggen/README.md#type-rw)'''
+            '''[Reset-manager partitioning and deep-sleep behavior](https://github.com/lowRISC/opentitan/pull/32376)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_lock"
+          checks: ["lock bit changes only by clearing (assert_SwRstLock_LockBitChangesOnlyByClearing)"]
+          why: '''While the primary partition is powered and its reset is released, a lock bit may change only at an edge that accepts a software write of 0. The primary reset restores the bit to 1, including after deep sleep.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_12a
+          desc: '''A block that the top makes software resettable shall have no configuration register lockdown.'''
+          source: [
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_blocks"
+          checks: ["Reviews of the top"]
+          why: '''The reset manager's ports do not expose the configuration registers of the blocks it resets. The top-level owners must therefore review each of the ten software-resettable blocks for configuration register lockdown.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_12b
+          desc: '''A block that the top makes software resettable shall not operate on secret data (keys), unless a software reset makes that data unusable until an initialization routine runs.'''
+          source: [
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_blocks"
+          checks: ["Reviews of the top"]
+          why: '''The top-level owners must review each of the ten software-resettable blocks for secret data. If a block operates on keys, the review must establish that software reset makes those keys unusable until an initialization routine runs.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_12c
+          desc: '''A block that the top makes software resettable shall not alter software's perception of time or its general control flow, as a timer or an interrupt aggregator can.'''
+          source: [
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_blocks"
+          checks: ["Reviews of the top"]
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none can alter software's perception of time or its general control flow, as a timer or interrupt aggregator can.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_12d
+          desc: '''A block that the top makes software resettable shall contain no sensor function for security.'''
+          source: [
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_blocks"
+          checks: ["Reviews of the top"]
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none contains a security sensor function.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_12e
+          desc: '''A block that the top makes software resettable shall not control life cycle or a related function.'''
+          source: [
+            '''[Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)'''
+          ]
+          kind: "spec"
+          testpoint: "sw_rst_blocks"
+          checks: ["Reviews of the top"]
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none controls life cycle or a related function.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SW_13
+          desc: '''When bit `i` of `SW_RST_CTRL_N` returns to 1, software leaf `i` shall release no earlier than the first rising edge of its leaf clock after the write.'''
+          source: [
+            '''[Details and rationale for asynchronous active low reset strategy](doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)'''
+          ]
+          kind: "spec"
+          testpoint: "leaf_sw_rst"
+          checks: ["software release waits for clock edge (assert_LeafSwRst_SoftwareReleaseWaitsForClockEdge)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
+          why: '''The release check permits deassertion only at a rising leaf clock edge in a step after the software request releases. It rejects release in the write's step or without a leaf clock edge. The leaf proof assumes timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_01
+          desc: '''A hardware reset request or a directed software system reset request shall assert the life cycle, system and software controlled leaves in all power domains.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "life cycle root is reported (assert_RootReport_LifeCycleRootIsReported)", "system root is reported (assert_RootReport_SystemRootIsReported)"]
+          why: '''For these reset types, the power-manager premise requires life cycle and system requests for every power domain. The root checks then require both trees to assert, and the leaf checks require each leaf to follow its configured root. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_02
+          desc: '''When the power manager reports a non-debug-module reset request on `pwr` and raises the life cycle and system requests of every power domain, every life cycle, system and software leaf of every power domain shall assert.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+            '''[System Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''With both requests raised in every power domain, the root checks require the life cycle and system roots to assert. The leaf checks then require all life cycle, system and software-controlled leaves to assert with their roots. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_03a
+          desc: '''When the power manager reports a non-debug-module reset request on `pwr` and raises the life cycle requests of every power domain without a system request, every life cycle and software leaf of every power domain shall assert.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+            '''[System Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''The root checks require each requested life cycle root to assert. The leaf checks then require its life cycle and software-controlled leaves to assert. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_03b
+          desc: '''When the power manager reports a non-debug-module reset request on `pwr` and raises the life cycle requests of every power domain without a system request, no system leaf shall assert while the power-on reset of its power domain stays released.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+            '''[System Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
+          why: '''With no system request and the domain's power-on reset released, the root check prohibits system-root assertion. System leaves have no software request and may assert only with their roots. Completion awaits clarification of the tree selected by a non-debug-module request and, for Main, the power-on reset release rule.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_04a
+          desc: '''A low power entry that powers the Main domain down shall assert the life cycle, system and software leaves of the Main domain.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "life cycle root is reported (assert_RootReport_LifeCycleRootIsReported)", "system root is reported (assert_RootReport_SystemRootIsReported)"]
+          why: '''The power-manager premise requires both Main-domain reset requests during deep-sleep entry. Root and leaf checks then require all Main-domain leaves to assert with their roots. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SUM_04b
+          desc: '''A low power entry that powers the Main domain down shall not assert any leaf reset of the AON domain while the power-on reset of the AON domain stays released.'''
+          source: [
+            '''[Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)'''
+            '''[Earl Grey reset-manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "reset_requests"
+          checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "Main power cycle leaves AON resets released (assert_SplitPower_MainPowerCycleLeavesAonResetsReleased)"]
+          why: '''The power-manager premise requires no AON-domain request during low-power entry. With the AON power-on reset released, the AON roots and their secondary-partition leaf outputs must remain released. The split-power task exercises this condition while Main powers down, its crossings are isolated, and it later wakes.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+      ]
+    }
+    {
+      name: '''Scan mode'''
+      conditions: [
+        '''The scan requirements apply to `scanmode_i` and `scan_rst_ni` and address countermeasure `SCAN.INTERSIG.MUBI` ([rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''The keys `scan` and `scan_reset` of the register description give the reset manager these inputs ([Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)).'''
+        '''The scan inputs enter the secondary partition and reach the primary partition through `intraip_s2p`. Scan checks cover both output structures with both partitions powered ([Reset-manager partition and clock definitions](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+      ]
+      requirements: [
+        {
+          name: REQ_SCAN_01
+          desc: '''The reset manager shall treat every value of `scanmode_i` other than MuBi4True as scan mode off.'''
+          source: [
+            '''[rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[rstmgr_sec_cm_testplan.hjson `sec_cm_scan_intersig_mubi`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)'''
+          ]
+          kind: "spec"
+          testpoint: "scan_mubi"
+          checks: ["scan reset needs MuBi4True to assert (assert_ScanMubi_ScanResetNeedsMuBi4TrueToAssert)", "scan reset needs MuBi4True to hold (assert_ScanMubi_ScanResetNeedsMuBi4TrueToHold)", "waits: requested leaf asserts or alert sent"]
+          why: '''The checks exercise all 15 values other than MuBi4True with `scan_rst_ni` free. Treating any of those values as scan mode would allow an unsupported scan reset to assert a leaf. These checks apply only before the first scan-mode episode; behavior after leaving scan mode remains unspecified. Fault injection at a root's scan select awaits clarification of the scan countermeasure's scope.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_SCAN_02
+          desc: '''While scan mode is on and `scan_rst_ni` is 0, every leaf reset shall be asserted.'''
+          source: [
+            '''[rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Reset-manager DV checks](hw/top_earlgrey/ip_autogen/rstmgr/dv/README.md)'''
+          ]
+          kind: "spec"
+          testpoint: "scan_reset"
+          checks: ["scan reset asserts every leaf (assert_ScanReset_ScanResetAssertsEveryLeaf)"]
+          why: '''The DV description requires the scan reset, qualified by scan mode, to trigger every reset cascaded from the power-on inputs. The check observes all generated leaf outputs in both partitions with functional roots and clocks free and both partitions powered. It also covers the primary partition through the forwarded scan controls, so an omitted crossing or output cannot escape the assertion.'''
+          milestone: "V2"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+      ]
+    }
+    {
+      name: '''Registers and bus'''
+      conditions: [
+        '''These requirements apply while scan mode is off.'''
+        '''The fatal-alert requirements restrict `fatal_fault` and `fatal_cnsty_fault` ([`alert_list` in rstmgr.hjson](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)) to the causes recorded in `ERR_CODE`, alert test writes and ping responses.'''
+        '''An *illegal request* has an undefined opcode ([Usage of Opcode, Size and Mask](hw/ip/tlul/README.md#usage-of-opcode-size-and-mask)) or a wrong combination of `a_addr[1:0]`, `a_size` and `a_mask` ([Explicit Error Cases](hw/ip/tlul/README.md#explicit-error-cases)).'''
+        '''An address is illegal if it selects no register after ignoring address bits that the block does not decode ([Error responses](util/reggen/README.md#error-responses)).'''
+        '''A write is also illegal when it is narrower than its register, or when it is narrower than 32 bits and not aligned to a word ([Error responses](util/reggen/README.md#error-responses)).'''
+        '''A write whose `instr_type` is True is also illegal. The shared testplan `tl_device_access_types_wo_intg_testplan.hjson` lists this case.'''
+        '''A *failed request* is a request whose command integrity code or data integrity code does not match ([Usage of User Bits](hw/ip/tlul/README.md#usage-of-user-bits)).'''
+        '''For an otherwise legal request whose `a_mask` omits an active byte lane, the error response is unspecified: [Usage of Opcode, Size and Mask](hw/ip/tlul/README.md#usage-of-opcode-size-and-mask) allows the device to choose.'''
+      ]
+      requirements: [
+        {
+          name: REQ_ALERT_05
+          desc: '''Apart from its answers to the alert handler's pings, the reset manager shall send `fatal_fault` only while `ERR_CODE.REG_INTG_ERR` or `ERR_CODE.FSM_ERR` is 1, or as the alert event of an alert test write.'''
+          source: [
+            '''[rstmgr.hjson `alert_list` fatal_fault](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Ping Testing](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["no fatal fault alert without cause (assert_ErrorAlert_NoFatalFaultAlertWithoutCause)"]
+          why: '''The check permits a new `fatal_fault` handshake only when `ERR_CODE.REG_INTG_ERR` or `ERR_CODE.FSM_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+        {
+          name: REQ_ALERT_06
+          desc: '''Apart from its answers to the alert handler's pings, the reset manager shall send `fatal_cnsty_fault` only while `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, or as the alert event of an alert test write.'''
+          source: [
+            '''[rstmgr.hjson `alert_list` fatal_cnsty_fault](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
+            '''[Ping Testing](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing)'''
+          ]
+          kind: "spec"
+          testpoint: "error_alert"
+          checks: ["no consistency alert without cause (assert_ErrorAlert_NoConsistencyAlertWithoutCause)"]
+          why: '''The check permits a new `fatal_cnsty_fault` handshake only when `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.'''
+          milestone: "V2S"
+          priority: "2"
+          security: true
+          state: "open"
+        }
+      ]
+    }
+  ]
+}
