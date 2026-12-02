@@ -171,6 +171,7 @@
     - [Theory of Operation](./hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md)
     - [Design Verification](./hw/top_earlgrey/ip_autogen/rstmgr/dv/README.md)
       - [Testplan](./hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_testplan.hjson)
+      - [FPV Plan](./hw/top_earlgrey/doc/rstmgr/fpv/README.md)
     - [Programmer's Guide](./hw/top_earlgrey/ip_autogen/rstmgr/doc/programmers_guide.md)
     - [Hardware Interfaces](./hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md)
     - [Registers](./hw/top_earlgrey/ip_autogen/rstmgr/doc/registers.md)
