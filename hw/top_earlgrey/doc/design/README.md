@@ -134,7 +134,7 @@ Attached to the Ibex core are a debug module (DM) and interrupt module (PLIC).
 Ibex is built with a base ISA that can switch from RV32I to [CHERIoT](https://github.com/microsoft/cheriot-sail/releases/) version 1.0.
 CHERIoT is a capability-based ISA that provides hardware-enforced memory safety.
 After reset, Ibex executes RV32I and uses the ePMP for memory protection.
-Software can switch to CHERIoT, or lock the RV32I mode, once through the [`CHERIOT_ENA`](../../ip_autogen/rv_core_ibex/doc/registers.md#cheriot_ena) and [`CHERIOT_LOCK`](../../ip_autogen/rv_core_ibex/doc/registers.md#cheriot_lock) registers of `rv_core_ibex`.
+Software can switch to CHERIoT, or lock the RV32I mode, once through the [`CHERIOT_ENA`](../../ip_autogen/rv_core_ibex/doc/registers.md#cheriot_ena), [`CHERIOT_ENA_BAR`](../../ip_autogen/rv_core_ibex/doc/registers.md#cheriot_ena_bar) and [`CHERIOT_LOCK`](../../ip_autogen/rv_core_ibex/doc/registers.md#cheriot_lock) registers of `rv_core_ibex`.
 The selected mode stays locked until the next reset.
 See [execution mode switch](../../ip_autogen/rv_core_ibex/doc/theory_of_operation.md#execution-mode-switch) for details.
 
@@ -143,6 +143,7 @@ The [CHERIoT memory subsystem](../../../ip/cheriot_mem_sys/README.md) (`cheriot_
 It stores the validity tags and the revocation bitmap in the [CHERIoT meta SRAM](#srams), which is separate from the memories that hold the capabilities.
 It splits each data access into an access to the memory and an access to the tag.
 A non-capability store clears the tag of the location it writes.
+Like Ibex, the memory subsystem runs in lockstep with a delayed second copy of its logic.
 
 The memory subsystem also contains a background revocation engine.
 The engine sweeps a range of capabilities in the Main SRAM, the Secondary SRAM or the RRAM.
@@ -187,7 +188,7 @@ The [memory map](../memory_map.md) gives their base addresses.
 |-------------------|---------|-----------------------------------------------------|--------------|-----------------------------------------------|
 | ROM               | 192 KiB | [`rom_ctrl`](../../../ip/rom_ctrl/README.md)        | `Main`       | Boot code                                     |
 | RRAM              | 2 MiB   | [`rram_ctrl`](../../../ip/rram_ctrl/README.md)      | `Main`       | Non-volatile code and data storage            |
-| OTP               | 2096 B  | [`otp_ctrl`](../../ip_autogen/otp_ctrl/README.md)   | `Main`       | One-time programmable data                    |
+| OTP               | 2256 B  | [`otp_ctrl`](../../ip_autogen/otp_ctrl/README.md)   | `Main`       | One-time programmable data                    |
 | Main SRAM         | 128 KiB | [`sram_ctrl_main`](../../../ip/sram_ctrl/README.md) | `Main`       | General-purpose data (e.g., heap, stack)      |
 | Secondary SRAM    | 64 KiB  | [`sram_ctrl_sec`](../../../ip/sram_ctrl/README.md)  | `Main`       | General-purpose data (e.g., heap, stack)      |
 | Retention SRAM    | 8 KiB   | [`sram_ctrl_ret`](../../../ip/sram_ctrl/README.md)  | `Aon`        | Data that must be retained during deep sleep  |
@@ -248,7 +249,7 @@ When software triggers the hardware initialization of the CHERIoT meta SRAM, its
 Code execution from it is not supported.
 
 All four SRAMs have 7 ECC bits per 32-bit word and are scrambled by their [SRAM controller](../../../ip/sram_ctrl/README.md) with a reduced-round PRINCE cipher.
-For the CHERIoT meta SRAM, address scrambling is currently disabled.
+The CHERIoT meta SRAM is not a power of 2 in size, so its address scrambling works on 2 KiB chunks and is weaker than for the other SRAMs: only 9 of its 14 address bits pass through the S&P network.
 
 ### Secure boot
 
@@ -348,7 +349,7 @@ In target mode, they stretch the clock automatically and support programmable au
 
 The SCL and SDA signals of each I2C peripheral can be connected to any of the multiplexable IO (MIO) of the chip via the [pinmux](../../ip_autogen/pinmux/README.md).
 The I2C peripherals drive SCL and SDA as a virtual open drain: they only pull the lines low and otherwise release them.
-A bus pulled up above the pad supply voltage needs a **BidirOd** pad with open drain enabled (see [Open drain / virtual open drain](#open-drain--virtual-open-drain)).
+The bus must not be pulled up above the supply voltage of the pad bank (see [Virtual open drain](#virtual-open-drain)).
 Each I2C peripheral has its own reset, which software can assert through the [reset manager](../../ip_autogen/rstmgr/README.md).
 
 See the [I2C specification](../../../ip/i2c/README.md) for more details.
@@ -650,92 +651,90 @@ The first EDN instance, `u_edn0` is intended to be configured to deliver entropy
 ### Pinout
 
 <!-- BEGIN CMDGEN util/design/gen-top-docs.py -t hw/top_earlgrey/data/autogen/top_earlgrey.gen.hjson -g pinout -->
-| ID   | Name          | Bank   | Type         | Connection Type   | Description                                |
-|:-----|:--------------|:-------|:-------------|:------------------|:-------------------------------------------|
-| 0    | POR_N         | VCC    | InputStd     | manual            | System reset based on VCC                  |
-| 1    | PORA_N        | VIOA   | InputStd     | manual            | System reset based on VIOA                 |
-| 2    | USB_P         | VCC    | DualBidirTol | manual            | USB P signal                               |
-| 3    | USB_N         | VCC    | DualBidirTol | manual            | USB N signal                               |
-| 4    | CC1           | AVCC   | BidirTol     | manual            | ADC input 1                                |
-| 5    | CC2           | AVCC   | BidirTol     | manual            | ADC input 2                                |
-| 6    | RRAM_ANALOG   | VCC    | AnalogIn0    | manual            | RRAM analog test signal                    |
-| 7    | SPI_HOST_D0   | VIOA   | BidirStd     | direct            | SPI host data                              |
-| 8    | SPI_HOST_D1   | VIOA   | BidirStd     | direct            | SPI host data                              |
-| 9    | SPI_HOST_D2   | VIOA   | BidirStd     | direct            | SPI host data                              |
-| 10   | SPI_HOST_D3   | VIOA   | BidirStd     | direct            | SPI host data                              |
-| 11   | SPI_HOST_CLK  | VIOA   | BidirStd     | direct            | SPI host clock                             |
-| 12   | SPI_HOST_CS_L | VIOA   | BidirStd     | direct            | SPI host chip select                       |
-| 13   | SPI_DEV_D0    | VIOA   | BidirStd     | direct            | SPI device data                            |
-| 14   | SPI_DEV_D1    | VIOA   | BidirStd     | direct            | SPI device data                            |
-| 15   | SPI_DEV_D2    | VIOA   | BidirStd     | direct            | SPI device data                            |
-| 16   | SPI_DEV_D3    | VIOA   | BidirStd     | direct            | SPI device data                            |
-| 17   | SPI_DEV_CLK   | VIOA   | InputStd     | direct            | SPI device clock                           |
-| 18   | SPI_DEV_CS_L  | VIOA   | InputStd     | direct            | SPI device chip select                     |
-| 0    | IOA0          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 1    | IOA1          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 2    | IOA2          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 3    | IOA3          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 4    | IOA4          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 5    | IOA5          | VIOA   | BidirStd     | muxed             | Muxed IO pad                               |
-| 6    | IOA6          | VIOA   | BidirOd      | muxed             | Muxed IO pad                               |
-| 7    | IOA7          | VIOA   | BidirOd      | muxed             | Muxed IO pad                               |
-| 8    | IOA8          | VIOA   | BidirOd      | muxed             | Muxed IO pad                               |
-| 9    | IOB0          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 10   | IOB1          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 11   | IOB2          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 12   | IOB3          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 13   | IOB4          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 14   | IOB5          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 15   | IOB6          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 16   | IOB7          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 17   | IOB8          | VIOB   | BidirStd     | muxed             | Muxed IO pad                               |
-| 18   | IOB9          | VIOB   | BidirOd      | muxed             | Muxed IO pad                               |
-| 19   | IOB10         | VIOB   | BidirOd      | muxed             | Muxed IO pad                               |
-| 20   | IOB11         | VIOB   | BidirOd      | muxed             | Muxed IO pad                               |
-| 21   | IOB12         | VIOB   | BidirOd      | muxed             | Muxed IO pad                               |
-| 22   | IOC0          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 23   | IOC1          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 24   | IOC2          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 25   | IOC3          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 26   | IOC4          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 27   | IOC5          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 28   | IOC6          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 29   | IOC7          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 30   | IOC8          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 31   | IOC9          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 32   | IOC10         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 33   | IOC11         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 34   | IOC12         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 35   | IOR0          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 36   | IOR1          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 37   | IOR2          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 38   | IOR3          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 39   | IOR4          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 40   | IOR5          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 41   | IOR6          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 42   | IOR7          | VCC    | BidirStd     | muxed             | Muxed IO pad                               |
-| 19   | IOR8          | VCC    | BidirOd      | direct            | Dedicated sysrst_ctrl output (ec_rst_l)    |
-| 20   | IOR9          | VCC    | BidirOd      | direct            | Dedicated sysrst_ctrl output (flash_wp_l)) |
-| 43   | IOR10         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 44   | IOR11         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 45   | IOR12         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
-| 46   | IOR13         | VCC    | BidirOd      | muxed             | Muxed IO pad                               |
+| ID   | Name          | Bank   | Type         | Connection Type   | Description                |
+|:-----|:--------------|:-------|:-------------|:------------------|:---------------------------|
+| 0    | POR_N         | VCC    | InputStd     | manual            | System reset based on VCC  |
+| 1    | PORA_N        | VIOA   | InputStd     | manual            | System reset based on VIOA |
+| 2    | USB_P         | VCC    | DualBidirTol | manual            | USB P signal               |
+| 3    | USB_N         | VCC    | DualBidirTol | manual            | USB N signal               |
+| 4    | CC1           | AVCC   | BidirTol     | manual            | ADC input 1                |
+| 5    | CC2           | AVCC   | BidirTol     | manual            | ADC input 2                |
+| 6    | RRAM_ANALOG   | VCC    | AnalogIn0    | manual            | RRAM analog test signal    |
+| 0    | SPI_HOST_D0   | VIOA   | BidirStr     | muxed             | SPI host data              |
+| 1    | SPI_HOST_D1   | VIOA   | BidirStr     | muxed             | SPI host data              |
+| 2    | SPI_HOST_D2   | VIOA   | BidirStr     | muxed             | SPI host data              |
+| 3    | SPI_HOST_D3   | VIOA   | BidirStr     | muxed             | SPI host data              |
+| 4    | SPI_HOST_CLK  | VIOA   | BidirStr     | muxed             | SPI host clock             |
+| 5    | SPI_HOST_CS_L | VIOA   | BidirStr     | muxed             | SPI host chip select       |
+| 6    | SPI_DEV_D0    | VIOA   | BidirStr     | muxed             | SPI device data            |
+| 7    | SPI_DEV_D1    | VIOA   | BidirStr     | muxed             | SPI device data            |
+| 8    | SPI_DEV_D2    | VIOA   | BidirStr     | muxed             | SPI device data            |
+| 9    | SPI_DEV_D3    | VIOA   | BidirStr     | muxed             | SPI device data            |
+| 10   | SPI_DEV_CLK   | VIOA   | BidirStd     | muxed             | SPI device clock           |
+| 11   | SPI_DEV_CS_L  | VIOA   | BidirStd     | muxed             | SPI device chip select     |
+| 12   | IOA0          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 13   | IOA1          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 14   | IOA2          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 15   | IOA3          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 16   | IOA4          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 17   | IOA5          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 18   | IOA6          | VIOA   | BidirStd     | muxed             | Muxed IO pad               |
+| 19   | IOA7          | VIOA   | BidirStr     | muxed             | Muxed IO pad               |
+| 20   | IOA8          | VIOA   | BidirStr     | muxed             | Muxed IO pad               |
+| 21   | IOB0          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 22   | IOB1          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 23   | IOB2          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 24   | IOB3          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 25   | IOB4          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 26   | IOB5          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 27   | IOB6          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 28   | IOB7          | VIOB   | BidirStd     | muxed             | Muxed IO pad               |
+| 29   | IOB8          | VIOB   | BidirStd     | muxed             | Muxed IO pad               |
+| 30   | IOB9          | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 31   | IOB10         | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 32   | IOB11         | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 33   | IOB12         | VIOB   | BidirStr     | muxed             | Muxed IO pad               |
+| 34   | IOC0          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 35   | IOC1          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 36   | IOC2          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 37   | IOC3          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 38   | IOC4          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 39   | IOC5          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 40   | IOC6          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 41   | IOC7          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 42   | IOC8          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 43   | IOC9          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 44   | IOC10         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 45   | IOC11         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 46   | IOC12         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 47   | IOR0          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 48   | IOR1          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 49   | IOR2          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 50   | IOR3          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 51   | IOR4          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 52   | IOR5          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 53   | IOR6          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 54   | IOR7          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 55   | IOR8          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 56   | IOR9          | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 57   | IOR10         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 58   | IOR11         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 59   | IOR12         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
+| 60   | IOR13         | VCC    | BidirStd     | muxed             | Muxed IO pad               |
 
 <!-- END CMDGEN -->
 
-#### Open drain / virtual open drain
+#### Virtual open drain
 
-Pads of type **BidirOd** and **BidirStd** support **open drain** and **virtual open drain**, respectively.
-When open drain or virtual open drain is enabled in pinmux's attributes for such a pad, the PMOS transistor that would otherwise drive the output high for a logic 1 is disabled.
+Pads of type **BidirStd** and **BidirStr** support **virtual open drain**.
+When virtual open drain is enabled in pinmux's attributes for such a pad, the PMOS transistor that would otherwise drive the output high for a logic 1 is disabled.
 Thus for a logic 1, the impedance of the pad is essentially the output impedance of the CMOS transistor pair (which is specified in the data sheet of the chip).
 
 However, there still exists a parallel connection to the supply rail through a protection circuit.
-Therefore:
-- For **BidirOd** pads in open drain mode, the output protection circuit allows voltages that exceed the supply voltage.
-  The maximum voltage that may be applied in this case is derived from the maximum voltage of the specific pad type (which is specified in the data sheet of the chip).
-- For **BidirStd** pads, the maximum voltage that may be applied is the supply voltage (within tolerance, as specified in the data sheet of the chip).
+Therefore, the maximum voltage that may be applied is the supply voltage of the pad bank (within tolerance, as specified in the data sheet of the chip).
 
-All other pad types support neither open drain nor virtual open drain.
+No pad of the chip supports true open drain.
+All other pad types do not support virtual open drain.
 
 
 # RTL Implementation Notes
@@ -762,7 +761,7 @@ Where appropriate, including the block diagram below, notes will be provided whe
 
 The FPGA platform is the `chip_earlgrey_cw340` target for the ChipWhisperer CW340 board.
 Its pin assignment is listed in the [CW340 pinout table](../../ip_autogen/pinmux/doc/pinout_cw340.md).
-The SPI device uses dedicated pads, as on the ASIC target.
+The SPI device uses the SPI_DEV_* pads, as on the ASIC target.
 
 `chip_earlgrey_cw340` contains an FPGA-only memory backdoor loader (`bkdr_loader`, enabled by the `BkdrLoaderEn` parameter).
 It sits between the JTAG and reset pads and `top_earlgrey`.

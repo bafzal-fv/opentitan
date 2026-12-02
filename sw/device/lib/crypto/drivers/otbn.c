@@ -243,6 +243,10 @@ status_t otbn_execute(void) {
   HARDENED_TRY(otbn_assert_idle());
 
   const uint32_t kBase = otbn_base();
+
+  // Clear any stale recoverable error bits from a previous operation.
+  abs_mmio_write32(kBase + OTBN_ERR_BITS_REG_OFFSET, 0);
+
   // Clear any pending DONE interrupt state before starting execution.
   abs_mmio_write32(kBase + OTBN_INTR_STATE_REG_OFFSET,
                    1u << OTBN_INTR_STATE_DONE_BIT);
@@ -323,6 +327,10 @@ uint32_t otbn_instruction_count_get(void) {
 static status_t otbn_run_cmd_sync(otbn_cmd_t cmd) {
   HARDENED_TRY(otbn_assert_idle());
   const uint32_t kBase = otbn_base();
+  // Clear any stale recoverable error bits from a previous operation so that
+  // commands which do not pulse `done_core` (such as SEC_WIPE_IMEM /
+  // SEC_WIPE_DMEM) do not observe stale ERR_BITS in `otbn_busy_wait_for_done`.
+  abs_mmio_write32(kBase + OTBN_ERR_BITS_REG_OFFSET, 0);
   uint32_t intr_enable = abs_mmio_read32(kBase + OTBN_INTR_ENABLE_REG_OFFSET);
   abs_mmio_write32(kBase + OTBN_INTR_ENABLE_REG_OFFSET, 0);
   abs_mmio_write32(kBase + OTBN_INTR_STATE_REG_OFFSET,
@@ -336,16 +344,16 @@ static status_t otbn_run_cmd_sync(otbn_cmd_t cmd) {
 status_t otbn_execute_sync(void) { return otbn_run_cmd_sync(kOtbnCmdExecute); }
 
 status_t otbn_imem_sec_wipe(void) {
-  HARDENED_TRY(otbn_run_cmd_sync(kOtbnCmdSecWipeImem));
-
   crypto_state_t state;
-  // Check whether the state is present and use it if so
+  // Invalidate the IMEM cache before issuing the secure wipe so that even if
+  // the command returns an error after scrambling IMEM, `state.imem_cache`
+  // never points to wiped memory.
   if (status_ok(read_state(&state))) {
     state.imem_cache = 0;
     HARDENED_TRY(store_state(&state));
   }
 
-  return OTCRYPTO_OK;
+  return otbn_run_cmd_sync(kOtbnCmdSecWipeImem);
 }
 
 status_t otbn_dmem_sec_wipe(void) {
@@ -497,7 +505,7 @@ status_t otbn_load_app(const otbn_app_t app) {
   // Check whether the state is present and use it if so
   if (has_state) {
     if (launder32(state.imem_cache) ==
-        (uint32_t)(uintptr_t)app.imem_compressed_start) {
+        launder32((uint32_t)(uintptr_t)app.imem_compressed_start)) {
       HARDENED_CHECK_EQ(state.imem_cache,
                         (uint32_t)(uintptr_t)app.imem_compressed_start);
       skip_imem = kHardenedBoolTrue;
@@ -546,7 +554,7 @@ status_t otbn_load_app(const otbn_app_t app) {
     // Ensure that the checksum matches expectations.
     uint32_t checksum =
         abs_mmio_read32(otbn_base() + OTBN_LOAD_CHECKSUM_REG_OFFSET);
-    if (launder32(checksum) != app.checksum) {
+    if (launder32(checksum) != launder32(app.checksum)) {
       // COVERAGE (HW ERR) Checksum mismatch only occurs on hardware fault or
       // memory corruption during IMEM load.
       if (has_state) {

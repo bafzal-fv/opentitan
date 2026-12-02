@@ -15,9 +15,11 @@ This request moves into the `cmd_stage` block.
 Here the request is arbitrated between all of the `cmd_stage` blocks.
 The winner will get its command moved into the command dispatch logic.
 A common state machine will process all application interface commands in order of arbitration.
-At this point, some seed entropy may be required depending on the command and any flags.
-If needed, a request to the entropy source hardware interface will be made.
-This step can take milliseconds if seed entropy is not immediately available.
+CSRNG holds one seed from the entropy source hardware interface.
+It requests a seed when it gets enabled and a new one whenever the held seed has been consumed.
+For a command that requires seed entropy, depending on the command and any flags, a `cmd_stage` block first requests the seed, which is arbitrated between all such `cmd_stage` blocks.
+Only once the seed has been granted does the `cmd_stage` block request arbitration for its command.
+This can take milliseconds if seed entropy is not immediately available.
 Once all of the prerequisites have been collected, a CTR_DRBG command can be launched.
 This command will go into the `ctr_drbg_cmd` block.
 This `ctr_drbg_cmd` block uses two NIST-defined functions, the update and the `block_encrypt` functions.
@@ -251,6 +253,9 @@ The actions performed by each command, as well as which flags are supported, are
          The NIST reference to the <tt>prediction_resistance_flag</tt> is not directly supported as a flag.
          It is the responsibility of the calling application to reseed as needed before the <tt>Generate</tt> command to properly support prediction resistance.
          Note that additional data is also supported when the <tt>clen</tt> field is set to non-zero.
+         If <tt>clen</tt> is non-zero, the additional data is first used to update the internal state before any output is generated, even if all data words are zero.
+         If <tt>clen</tt> is zero, this initial update is skipped.
+         In both cases, the internal state is updated with the additional data (or zero) after the requested bits have been generated.
     </td>
   </tr>
   <tr>
@@ -435,7 +440,11 @@ For details on how to accelerate this process, refer to [Uninstantiating CSRNG t
 
 
 ##### Entropy Source Hardware Interface
-For `instantiate` and `reseed` commands with `flag0` not set, CSRNG asserts `es_req` and keeps it asserted until ENTROPY_SRC returns a 384-bit seed on `es_bits` with a single cycle pulse on `es_ack`.
+While CSRNG is enabled and holds no seed, it asserts `es_req` and keeps it asserted until ENTROPY_SRC returns a 384-bit seed on `es_bits` with a single cycle pulse on `es_ack`.
+The seed is held until an `instantiate` or `reseed` command with `flag0` not set has consumed it, after which CSRNG requests the next seed.
+Disabling CSRNG discards the held seed.
+Writing [`SEED_CLEAR`](registers.md#seed_clear) also discards the held seed unless it has already been granted to an `instantiate` or `reseed` command, after which CSRNG requests a new seed.
+If CSRNG gets disabled while `es_req` is asserted, it keeps `es_req` asserted until `es_ack` and discards a seed returned while it is disabled.
 The `es_fips` signal indicates whether the seed is FIPS/CC compliant.
 The following waveform shows an example of how the entropy source hardware interface works.
 
@@ -455,22 +464,9 @@ The following waveform shows an example of how the entropy source hardware inter
 
 The `cs_cmd_req_done` interrupt will assert when a CSRNG command has been completed, or when an instance halted via [`INT_STATE_HALT`](registers.md#int_state_halt) has quiesced.
 
-The `cs_entropy_req` interrupt will assert when CSRNG requests entropy from ENTROPY_SRC.
+The `cs_entropy_req` interrupt will assert when an <tt>instantiate</tt> or <tt>reseed</tt> command requiring entropy is blocked because no seed is available.
 
 The `cs_hw_inst_exc` interrupt will assert when any of the hardware-controlled CSRNG instances encounters an exception while executing a command, either due to errors on the command sequencing, or an exception within the `ENTROPY_SRC` IP.
 
 The `cs_fatal_err` interrupt will assert when any of the CSRNG FIFOs has a malfunction.
 The conditions that cause this to happen are either when there is a push to a full FIFO or a pull from an empty FIFO.
-
-## Supported Parameter Sets
-
-CSRNG has the following configurable parameters:
-- `SBoxImpl` selects the S-Box implementation of the unmasked AES cipher core.
-  Both supported variants are logically equivalent.
-  `SBoxImplCanright` has the smallest area and is recommended for ASICs; it is also the variant used in verification.
-  `SBoxImplLut` is preferable for FPGAs in terms of logic utilization and timing.
-- `RndCnstCsKeymgrDivNonProduction` and `RndCnstCsKeymgrDivProduction` are the seed diversification values, which are randomized per top.
-- `AlertAsyncOn` and `AlertSkewCycles` configure the alert senders, as for any comportable IP.
-
-The number of application interfaces (`NumApps`) is currently fixed at 3 in `csrng.hjson`: two hardware instances and one software instance.
-Other values haven't been verified to work yet.

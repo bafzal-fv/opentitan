@@ -2,7 +2,7 @@
 <!-- BEGIN CMDGEN util/mdbook_regression_links.py --hjson hw/ip/spi_host/data/spi_host.hjson --top earlgrey -->
 | Regression | Version | [Stages](https://opentitan.org/book/doc/project_governance/development_stages.html) | Results |
 |-|-|-|-|
- [`spi_host`](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/dashboard.html) | 3.0.0 | D1, V1 | ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/test.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/passing.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/functional.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/code.svg) |
+ [`spi_host`](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/dashboard.html) | 3.0.0 | D2, V1 | ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/test.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/passing.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/functional.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/spi_host/code.svg) |
 
 This IP has been taped out in Earl Grey 1.0.0. The corresponding documentation and regression results can be found [here](https://opentitan.org/earlgrey_1.0.0/book/hw/ip/spi_host/index.html).
 
@@ -38,6 +38,17 @@ See that document for integration overview within the broader top-level system.
 - Automatic control of chip select lines
 - Condensed interrupt footprint: Two lines for two distinct interrupt classes: "error" and "spi_event"
    - Fine-grain interrupt masking supplied by secondary enable registers
+
+## Supported Parameter Sets
+
+`NumCS` is the only parameter a top can set; `ByteOrder`, `TxDepth`, `RxDepth` and `CmdDepth` keep their defaults.
+This design supports two parameter sets.
+
+| Parameter | Earlgrey                             | Darjeeling |
+|:----------|:-------------------------------------|:-----------|
+| NumCS     | 3 (both `spi_host0` and `spi_host1`) | 1          |
+
+The block-level testbench runs both: `spi_host_sim_cfg.hjson` with `NumCS` = 1 and `spi_host_3cs_sim_cfg.hjson` with `NumCS` = 3.
 
 ## Description
 

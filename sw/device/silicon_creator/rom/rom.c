@@ -580,6 +580,26 @@ static hardened_bool_t rom_keymgr_dpe_enabled(void) {
 }
 
 /**
+ * Reads the keymgr_dpe KDF engine selection from the OTP.
+ *
+ * `OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION` selects OTBN if set to
+ * `kHardenedBoolTrue`, all other values select KMAC.
+ *
+ * @return The selected KDF engine.
+ */
+OT_WARN_UNUSED_RESULT
+static sc_keymgr_dpe_kdf_engine_t rom_keymgr_dpe_fetch_kdf_engine(void) {
+  uint32_t keymgr_dpe_kdf_engine_selection = otp_read32(
+      OTP_CTRL_PARAM_OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION_OFFSET);
+  if (launder32(keymgr_dpe_kdf_engine_selection) == kHardenedBoolTrue) {
+    HARDENED_CHECK_EQ(keymgr_dpe_kdf_engine_selection, kHardenedBoolTrue);
+    return kScKeymgrDPEKdfEngineOtbn;
+  }
+  HARDENED_CHECK_NE(keymgr_dpe_kdf_engine_selection, kHardenedBoolTrue);
+  return kScKeymgrDPEKdfEngineKmac;
+}
+
+/**
  * Returns whether the SECRET2 OTP partition has been locked.
  */
 OT_WARN_UNUSED_RESULT
@@ -635,6 +655,11 @@ static rom_error_t rom_boot(const manifest_t *manifest,
   // Keymgr_dpe must be in the reset state
   HARDENED_RETURN_IF_ERROR(sc_keymgr_dpe_state_check(kScKeymgrDPEStateReset));
 
+  // Load the KDF engine selection from the OTP OWNER_SW_CFG and write to the
+  // corresponding register.
+  SEC_MMIO_WRITE_INCREMENT(kScKeymgrDPESecMmioKdfEngineSet);
+  sc_keymgr_dpe_kdf_engine_set(rom_keymgr_dpe_fetch_kdf_engine());
+
   // TODO(#30811): Read DISABLE_KEYMGR_DPE field to jump the CreatorRootKey
   // generation in the ROM section.
   hardened_bool_t keymgr_dpe_enabled = rom_keymgr_dpe_enabled();
@@ -648,6 +673,26 @@ static rom_error_t rom_boot(const manifest_t *manifest,
     // let the next stage run.
     if (launder32(secret2_locked) == kHardenedBoolTrue) {
       HARDENED_CHECK_EQ(secret2_locked, kHardenedBoolTrue);
+
+      // Lock the KDF engine selection unless
+      // OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION_REGWEN is
+      // kHardenedBoolFalse.
+      uint32_t keymgr_dpe_kdf_engine_selection_regwen = otp_read32(
+          OTP_CTRL_PARAM_OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION_REGWEN_OFFSET);
+      if (launder32(keymgr_dpe_kdf_engine_selection_regwen) !=
+          kHardenedBoolFalse) {
+        HARDENED_CHECK_NE(keymgr_dpe_kdf_engine_selection_regwen,
+                          kHardenedBoolFalse);
+        SEC_MMIO_WRITE_INCREMENT(kScKeymgrDPESecMmioKdfEngineLock);
+        sc_keymgr_dpe_kdf_engine_lock();
+      } else {
+        HARDENED_CHECK_EQ(keymgr_dpe_kdf_engine_selection_regwen,
+                          kHardenedBoolFalse);
+      }
+
+      // Verify that the correct KDF engine is selected.
+      HARDENED_RETURN_IF_ERROR(
+          sc_keymgr_dpe_kdf_engine_check(rom_keymgr_dpe_fetch_kdf_engine()));
 
       // `rom_start.S` brings up EDN0 which provides randomness to the
       // keymgr_dpe. Configure here the kmac for keymgr operation.
@@ -729,10 +774,24 @@ static rom_error_t rom_boot(const manifest_t *manifest,
       SEC_MMIO_WRITE_INCREMENT(2 * (kScKeymgrDPESecMmioSwBindingSet +
                                     kScKeymgrDPESecMmioMaxVerSet +
                                     kScKeymgrDPESecMmioSlotPolicy));
+
+      // TODO(#32503): Support HKDF on the OTBN as a KDF
+
       // The driver verifies the kKeymgrDPESealSlot / kKeymgrDPEAttestSlot hold
       // keys with boot stage set to BootStageCreatorInt (1).
       HARDENED_RETURN_IF_ERROR(sc_keymgr_dpe_advance_creator(
           adv_sealing_data, adv_attestation_data));
+
+      // Lock the keymgr_dpe load root key (UDS) operation
+      uint32_t keymgr_dpe_load_root_key_lock_en = otp_read32(
+          OTP_CTRL_PARAM_OWNER_SW_CFG_ROM_KEYMGR_LOAD_ROOT_KEY_LOCK_EN_OFFSET);
+      if (launder32(keymgr_dpe_load_root_key_lock_en) != kHardenedBoolFalse) {
+        HARDENED_CHECK_NE(keymgr_dpe_load_root_key_lock_en, kHardenedBoolFalse);
+        SEC_MMIO_WRITE_INCREMENT(kScKeymgrDPESecMmioLockUds);
+        sc_keymgr_dpe_lock_uds();
+      } else {
+        HARDENED_CHECK_EQ(keymgr_dpe_load_root_key_lock_en, kHardenedBoolFalse);
+      }
 
     } else {
       HARDENED_CHECK_EQ(secret2_locked, kHardenedBoolFalse);
@@ -884,7 +943,7 @@ static rom_error_t rom_verify_immutable_section(
     // Validate the hash matches that in OTP, and if so execute the code.
     // Otherwise, trigger shutdown via hardened check fail.
     hmac_digest_t immutable_rom_ext_hash;
-    otp_read(OTP_CTRL_PARAM_CREATOR_SW_CFG_IMMUTABLE_ROM_EXT_SHA256_HASH_OFFSET,
+    otp_read(OTP_CTRL_PARAM_CREATOR_SW_CFG_IMMUTABLE_ROM_EXT_SHA384_HASH_OFFSET,
              immutable_rom_ext_hash.digest, kHmacDigestNumWords);
     size_t i = 0;
     for (; launder32(i) < kHmacDigestNumWords; ++i) {

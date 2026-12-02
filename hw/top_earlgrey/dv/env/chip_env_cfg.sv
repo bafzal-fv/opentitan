@@ -69,6 +69,8 @@ class chip_env_cfg #(type RAL_T = chip_ral_pkg::chip_reg_block) extends cip_base
   ast_supply_vif     ast_supply_vif;
   ast_ext_clk_vif    ast_ext_clk_vif;
   usb20_vif          usb20_vif;
+  // The pads of each GPIO instance.
+  gpio_pads_vif      gpio_pads_vifs[NUM_GPIO_INSTS];
 
   // Number of Virtual Targets that each I3C instance implements, out of the `I3cMaxTargets` that
   // the CSRs describe. `chip_base_test` fills these from the elaborated top-level parameters
@@ -222,6 +224,11 @@ class chip_env_cfg #(type RAL_T = chip_ral_pkg::chip_reg_block) extends cip_base
     // there can also be a pending response in the peripheral.
     // However, the actual ibex data port can only support 1 outstanding item.
     m_tl_agent_cfg.max_outstanding_req = 3;
+    // Like Ibex, the stub CPU must keep a request up until it is accepted (CoredReqHeld_M in
+    // cheriot_mem_sys). Turn off both the agent's random withdrawals and the sequences' deliberate
+    // ones.
+    m_tl_agent_cfg.allow_a_valid_drop_wo_a_ready = 1'b0;
+    en_tl_req_abort = 1'b0;
 
     // Set the number of RAM tiles (1 each).
     num_ram_main_tiles = 1;
@@ -235,6 +242,13 @@ class chip_env_cfg #(type RAL_T = chip_ral_pkg::chip_reg_block) extends cip_base
     // Set up the config for the bound-in rom_ctrl environment, passing inherit_ral_models=1 so that
     // it uses the register blocks whose handles we just copied.
     m_rom_ctrl_env_cfg.initialize(1'b1);
+  endfunction
+
+  function void post_randomize();
+    super.post_randomize();
+    // The lockstep of the CHERIoT memory subsystem compares the data port's A channel also while
+    // a_valid is low, so the stub CPU must not drive X on it then.
+    m_tl_agent_cfg.invalidate_a_x = 1'b0;
   endfunction
 
   // Configure the environment to run a DMI agent over a JTAG connection.
@@ -251,7 +265,6 @@ class chip_env_cfg #(type RAL_T = chip_ral_pkg::chip_reg_block) extends cip_base
 
     m_jtag_agent_cfg = jtag_agent_cfg::type_id::create("m_jtag_agent_cfg");
     m_jtag_agent_cfg.if_mode = dv_utils_pkg::Host;
-    m_jtag_agent_cfg.is_active = 1'b1;
     m_jtag_agent_cfg.ir_len = JTAG_IR_LEN;
 
     // Create a JTAG DTM RAL and give it the right IDCODE register value.

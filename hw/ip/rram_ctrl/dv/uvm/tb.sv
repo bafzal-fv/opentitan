@@ -12,6 +12,10 @@ module tb;
   // Macro includes
   `include "uvm_macros.svh"
   `include "dv_macros.svh"
+  `include "rram_ctrl_bkdr_util_hier.svh"
+
+  `define RRAM_DATA_MEM_HIER tb.u_rram_macro.`RRAM_DATA_MEM_PATH
+  `define RRAM_INFO_MEM_HIER tb.u_rram_macro.`RRAM_INFO_MEM_PATH
 
   wire                          clk;
   wire                          rst_n;
@@ -132,6 +136,24 @@ module tb;
   assign (pull1, pull0) rram_test_analog = 1'b0;
 
   initial begin
+    import rram_ctrl_bkdr_util_pkg::rram_ctrl_bkdr_util;
+
+    // Array paths and sizes of the mapped rram_macro.
+    static rram_ctrl_bkdr_util data_bkdr_util;
+    static string data_bkdr_path = `DV_STRINGIFY(`RRAM_DATA_MEM_HIER);
+    static int unsigned data_nwords = $size(`RRAM_DATA_MEM_HIER);
+    static int unsigned data_nbits = $bits(`RRAM_DATA_MEM_HIER);
+
+    static rram_ctrl_bkdr_util info_bkdr_util;
+    static string info_bkdr_path = `DV_STRINGIFY(`RRAM_INFO_MEM_HIER);
+    static int unsigned info_nwords = $size(`RRAM_INFO_MEM_HIER);
+    static int unsigned info_nbits = $bits(`RRAM_INFO_MEM_HIER);
+
+    data_bkdr_util = new("data_bkdr_util", data_bkdr_path, data_nwords, data_nbits,
+                         mem_bkdr_util_pkg::ErrDetectionNone);
+    info_bkdr_util = new("info_bkdr_util", info_bkdr_path, info_nwords, info_nbits,
+                         mem_bkdr_util_pkg::ErrDetectionNone);
+
     otp_clk_rst_if.set_freq_mhz(OTP_CLK_FREQ_MHZ);
     clk_rst_if.set_active();
     otp_clk_rst_if.set_active();
@@ -147,10 +169,16 @@ module tb;
     uvm_config_db#(virtual tl_if)::set(null, "*.env.m_tl_agent_*_prim*", "vif", tl_prim_if);
     uvm_config_db#(virtual nvm_otp_key_if)::set(null, "*.env", "otp_key_vif", otp_key_if);
 
+    uvm_config_db#(rram_ctrl_bkdr_util)::set(null, "*.env", "data_bkdr_util", data_bkdr_util);
+    uvm_config_db#(rram_ctrl_bkdr_util)::set(null, "*.env", "info_bkdr_util", info_bkdr_util);
+
     uvm_config_db#(int unsigned)::set(null, "*.env", "WrFifoDepth", WrFifoDepth);
     uvm_config_db#(int unsigned)::set(null, "*.env", "RdFifoDepth", RdFifoDepth);
     $timeformat(-12, 0, " ps", 12);
     run_test();
   end
+
+  `undef RRAM_DATA_MEM_HIER
+  `undef RRAM_INFO_MEM_HIER
 
 endmodule : tb

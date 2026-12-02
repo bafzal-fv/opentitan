@@ -22,7 +22,7 @@
   sw_checklist:       "/sw/device/lib/dif/dif_csrng",
   version:            "3.0.0",
   life_stage:         "L1",
-  design_stage:       "D1",
+  design_stage:       "D2",
   verification_stage: "V1",
   dif_stage:          "S2",
   clocking: [{clock: "clk_i", reset: "rst_ni"}],
@@ -64,7 +64,7 @@
     { name: "cs_cmd_req_done"
       desc: "Asserted when a command request is completed, or when a CSRNG instance halted via INT_STATE_HALT has quiesced."}
     { name: "cs_entropy_req"
-      desc: "Asserted when a request for entropy has been made."}
+      desc: "Asserted when an instantiate or reseed command requiring entropy is blocked because no seed is available."}
     { name: "cs_hw_inst_exc"
       desc: "Asserted when a hardware-attached CSRNG instance encounters a command exception"}
     { name: "cs_fatal_err"
@@ -1118,6 +1118,26 @@
                 While the instance is halted, this bit stays constant and indicates whether a Generate command can be aborted via !!GEN_ABORT.
                 '''
           resval: 0
+        }
+      ]
+    },
+    {
+      name: "SEED_CLEAR",
+      desc: "Seed clear register",
+      swaccess: "rw1s",
+      hwaccess: "hrw",
+      tags: [// This register self-clears every cycle and a write discards the held seed.
+             "excl:CsrAllTests:CsrExclWrite"]
+      fields: [
+        { bits: "0",
+          name: "SEED_CLEAR",
+          resval: 0
+          desc: '''
+                Writing 1 discards the seed held by CSRNG, after which CSRNG requests a new seed from ENTROPY_SRC if CSRNG is enabled.
+                This is needed after reconfiguring ENTROPY_SRC while CSRNG stays enabled, as the held seed was produced with the old configuration.
+                A seed that has already been granted to an instantiate or reseed command is not discarded and is used by that command.
+                If CSRNG holds no seed, the write has no effect.
+                '''
         }
       ]
     },

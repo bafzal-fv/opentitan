@@ -32,11 +32,27 @@ module tb;
   pins_if #(NUM_MAX_INTERRUPTS) intr_if     (interrupts);
   assign interrupts[0] = {intr_done};
 
+  wire kmac_pkg::app_req_t kmac_data_out;
+  wire kmac_pkg::app_rsp_t kmac_data_in;
+
+  kmac_app_if kmac_app_if(.clk_i(clk), .rst_ni(rst_n), .req(kmac_data_out), .rsp(kmac_data_in));
+
   wide_hw_key_req_t sideload_key;
   key_sideload_if#(keymgr_dpe_pkg::wide_hw_key_req_t) keymgr_if (
     .clk_i        (clk),
     .rst_ni       (rst_n),
     .sideload_key (sideload_key)
+  );
+
+  // Keymgr app interface. The testbench plays the role of the keymgr (the host of the app
+  // interface), so kmac_app_if drives keymgr_app_req and consumes keymgr_app_rsp.
+  wire kmac_pkg::app_req_t keymgr_app_req;
+  wire kmac_pkg::app_rsp_t keymgr_app_rsp;
+  kmac_app_if keymgr_app_if (
+    .clk_i  (clk),
+    .rst_ni (rst_n),
+    .req    (keymgr_app_req),
+    .rsp    (keymgr_app_rsp)
   );
 
   otbn_model_if #(
@@ -128,8 +144,11 @@ module tb;
     .otbn_otp_key_i(otp_key_rsp),
 
     .keymgr_key_i(sideload_key),
-    .keymgr_app_i(kmac_pkg::APP_REQ_DEFAULT),
-    .keymgr_app_o(),
+
+    .kmac_app_o(kmac_data_out),
+    .kmac_app_i(kmac_data_in),
+    .keymgr_app_i(keymgr_app_req),
+    .keymgr_app_o(keymgr_app_rsp),
     .keymgr_sensitive_key_i(prim_mubi_pkg::MuBi4False)
   );
 
@@ -325,8 +344,12 @@ module tb;
     uvm_config_db#(virtual key_sideload_if#(keymgr_dpe_pkg::wide_hw_key_req_t))::set(
       null, "*.env.keymgr_sideload_agent", "vif", keymgr_if);
 
+    uvm_config_db#(virtual kmac_app_if)::set(null, "*.env", "keymgr_app_vif", keymgr_app_if);
+
     uvm_config_db#(otp_key_vif)::set(
       null, "*.env.key_agent*", "vif", otp_key_if);
+
+    uvm_config_db#(virtual kmac_app_if)::set(null, "*.env", "kmac_vif", kmac_app_if);
 
     uvm_config_db#(virtual otbn_trace_if)::set(null, "*.env", "trace_vif",
                                                dut.u_otbn_core.i_otbn_trace_if);

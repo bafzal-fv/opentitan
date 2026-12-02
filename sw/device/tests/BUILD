@@ -6643,7 +6643,7 @@ test_suite(
             tags = [
                 # See issue #22823. This test consistently passes when run locally, but in CI
                 # there is frequent failure to connect to the CMSIS-DAP adapter via the HyperDebug
-                # USB after the device wakes from deep sleep and we release Ior13. This failure
+                # USB after the device wakes from deep sleep and we release Ior0. This failure
                 # should be further investigated and this test should be re-enabled in CI.
                 "skip_in_ci",
                 "lc_{}".format(lc_state),
@@ -7322,6 +7322,26 @@ opentitan_test(
 )
 
 opentitan_test(
+    name = "rv_core_ibex_nmi_enable_lock_test",
+    srcs = ["rv_core_ibex_nmi_enable_lock_test.c"],
+    exec_env = EARLGREY_TEST_ENVS,
+    deps = [
+        "//hw/top:rv_core_ibex_c_regs",
+        "//hw/top/dt",
+        "//sw/device/lib/base:mmio",
+        "//sw/device/lib/dif:aon_timer",
+        "//sw/device/lib/dif:rv_core_ibex",
+        "//sw/device/lib/runtime:hart",
+        "//sw/device/lib/runtime:ibex",
+        "//sw/device/lib/runtime:irq",
+        "//sw/device/lib/runtime:log",
+        "//sw/device/lib/testing:aon_timer_testutils",
+        "//sw/device/lib/testing/test_framework:check",
+        "//sw/device/lib/testing/test_framework:ottf_main",
+    ],
+)
+
+opentitan_test(
     name = "rv_core_ibex_epmp_test_functest",
     srcs = ["//sw/device/silicon_creator/manuf/tests:idle_functest.c"],
     exec_env = dicts.add(
@@ -7864,6 +7884,7 @@ opentitan_test(
         "//sw/device/lib/dif:rv_plic",
         "//sw/device/lib/runtime:irq",
         "//sw/device/lib/runtime:log",
+        "//sw/device/lib/testing:pinmux_testutils",
         "//sw/device/lib/testing:pwrmgr_testutils",
         "//sw/device/lib/testing:rand_testutils",
         "//sw/device/lib/testing:rv_plic_testutils",

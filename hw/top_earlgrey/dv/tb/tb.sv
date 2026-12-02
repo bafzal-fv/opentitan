@@ -130,22 +130,20 @@ module tb;
     .CC2(dut.chip_if.dios[top_earlgrey_pkg::DioPadCc2]),
 `endif
     .RRAM_ANALOG(dut.chip_if.dios[top_earlgrey_pkg::DioPadRramAnalog]),
-    .SPI_HOST_D0(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostD0]),
-    .SPI_HOST_D1(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostD1]),
-    .SPI_HOST_D2(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostD2]),
-    .SPI_HOST_D3(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostD3]),
-    .SPI_HOST_CLK(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostClk]),
-    .SPI_HOST_CS_L(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiHostCsL]),
-    .SPI_DEV_D0(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevD0]),
-    .SPI_DEV_D1(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevD1]),
-    .SPI_DEV_D2(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevD2]),
-    .SPI_DEV_D3(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevD3]),
-    .SPI_DEV_CLK(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevClk]),
-    .SPI_DEV_CS_L(dut.chip_if.dios[top_earlgrey_pkg::DioPadSpiDevCsL]),
-    .IOR8(dut.chip_if.dios[top_earlgrey_pkg::DioPadIor8]),
-    .IOR9(dut.chip_if.dios[top_earlgrey_pkg::DioPadIor9]),
 
     // Muxed Pads
+    .SPI_HOST_D0(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostD0]),
+    .SPI_HOST_D1(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostD1]),
+    .SPI_HOST_D2(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostD2]),
+    .SPI_HOST_D3(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostD3]),
+    .SPI_HOST_CLK(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostClk]),
+    .SPI_HOST_CS_L(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiHostCsL]),
+    .SPI_DEV_D0(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevD0]),
+    .SPI_DEV_D1(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevD1]),
+    .SPI_DEV_D2(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevD2]),
+    .SPI_DEV_D3(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevD3]),
+    .SPI_DEV_CLK(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevClk]),
+    .SPI_DEV_CS_L(dut.chip_if.mios[top_earlgrey_pkg::MioPadSpiDevCsL]),
     .IOA0(dut.chip_if.mios[top_earlgrey_pkg::MioPadIoa0]),
     .IOA1(dut.chip_if.mios[top_earlgrey_pkg::MioPadIoa1]),
     .IOA2(dut.chip_if.mios[top_earlgrey_pkg::MioPadIoa2]),
@@ -189,6 +187,8 @@ module tb;
     .IOR5(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor5]),
     .IOR6(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor6]),
     .IOR7(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor7]),
+    .IOR8(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor8]),
+    .IOR9(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor9]),
     .IOR10(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor10]),
     .IOR11(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor11]),
     .IOR12(dut.chip_if.mios[top_earlgrey_pkg::MioPadIor12]),
@@ -263,11 +263,11 @@ module tb;
   // The gpiodpi module allows the host to directly control gpio when enabled.
   gpiodpi u_gpiodpi(
 `ifdef GATE_LEVEL
-    .clk_i(dut.top_earlgrey.earlgrey_pd_aon.u_clkmgr.clocks_o_clk_io_div4_peri),
-    .rst_ni(dut.top_earlgrey.earlgrey_pd_aon.u_rstmgr.resets_o_rst_lc_io_div4_n_1_),
+    .clk_i(dut.top_earlgrey.earlgrey_pd_main.u_clkmgr_part_primary.clocks_o_clk_io_div4_peri),
+    .rst_ni(dut.top_earlgrey.earlgrey_pd_main.u_rstmgr_part_primary.resets_o_rst_lc_io_div4_n),
 `else
-    .clk_i(dut.top_earlgrey.earlgrey_pd_aon.u_clkmgr.clocks_o.clk_io_div4_peri),
-    .rst_ni(dut.top_earlgrey.earlgrey_pd_aon.u_rstmgr.resets_o.rst_lc_io_div4_n[rstmgr_pkg::DomainMainSel]),
+    .clk_i(dut.top_earlgrey.earlgrey_pd_main.u_clkmgr_part_primary.clocks_o.clk_io_div4_peri),
+    .rst_ni(dut.top_earlgrey.earlgrey_pd_main.u_rstmgr_part_primary.resets_o.rst_lc_io_div4_n),
 `endif
     .active(u_tb_dpi_if.enable_gpiodpi),
     .gpio_p2d(gpiodpi_p2d),
@@ -355,11 +355,11 @@ module tb;
     .FREQ('d24_000_000)
   ) u_uartdpi0(
 `ifdef GATE_LEVEL
-   .clk_i(dut.top_earlgrey.earlgrey_pd_aon.u_clkmgr.clocks_o_clk_io_div4_peri),
-   .rst_ni(dut.top_earlgrey.earlgrey_pd_aon.u_rstmgr.resets_o_rst_lc_io_div4_n_1_),
+   .clk_i(dut.top_earlgrey.earlgrey_pd_main.u_clkmgr_part_primary.clocks_o_clk_io_div4_peri),
+   .rst_ni(dut.top_earlgrey.earlgrey_pd_main.u_rstmgr_part_primary.resets_o_rst_lc_io_div4_n),
 `else
-   .clk_i(dut.top_earlgrey.earlgrey_pd_aon.u_clkmgr.clocks_o.clk_io_div4_peri),
-   .rst_ni(dut.top_earlgrey.earlgrey_pd_aon.u_rstmgr.resets_o.rst_lc_io_div4_n[rstmgr_pkg::DomainMainSel]),
+   .clk_i(dut.top_earlgrey.earlgrey_pd_main.u_clkmgr_part_primary.clocks_o.clk_io_div4_peri),
+   .rst_ni(dut.top_earlgrey.earlgrey_pd_main.u_rstmgr_part_primary.resets_o.rst_lc_io_div4_n),
 `endif
     .active(u_tb_dpi_if.enable_uartdpi),
     .tx_o(uartdpi_tx),
@@ -832,7 +832,7 @@ module tb;
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c0);
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c1);
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c2);
-          $assertoff(0, dut.top_earlgrey.earlgrey_pd_aon.u_pinmux);
+          $assertoff(0, dut.top_earlgrey.earlgrey_pd_aon.u_pinmux_part_primary);
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_device);
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_host0);
           $assertoff(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_host1);
@@ -849,7 +849,7 @@ module tb;
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c0);
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c1);
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_i2c2);
-          $asserton(0, dut.top_earlgrey.earlgrey_pd_aon.u_pinmux);
+          $asserton(0, dut.top_earlgrey.earlgrey_pd_aon.u_pinmux_part_primary);
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_device);
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_host0);
           $asserton(0, dut.top_earlgrey.earlgrey_pd_main.u_spi_host1);

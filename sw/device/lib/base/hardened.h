@@ -572,12 +572,16 @@ inline ot_word_t ct_cmovw(ct_boolw_t c, ot_word_t a, ot_word_t b) {
 // clang-format off
 #define HARDENED_CHECK_(op_, a_, b_)                                  \
   asm volatile(                                                       \
-      OT_CAT(HARDENED_CHECK_OP_, op_) " %0, %1, .L_HARDENED_OK_%=;"   \
+      ".option push; .option norvc;"                                  \
+      OT_CAT(HARDENED_CHECK_OP_, op_) " %z0, %z1, .L_HARDENED_OK_%=;" \
+      ".option pop;"                                                  \
       ".L_HARDENED_BAD_%=:;"                                          \
       "unimp;"                                                        \
       ".L_HARDENED_OK_%=:;"                                           \
-      OT_CAT(HARDENED_CHECK_INV_, op_) " %0, %1, .L_HARDENED_BAD_%=;" \
-      ::"r"(a_), "r"(b_))
+      ".option push; .option norvc;"                                  \
+      OT_CAT(HARDENED_CHECK_INV_, op_) " %z0, %z1, .L_HARDENED_BAD_%=;" \
+      ".option pop;"                                                  \
+      ::"rJ"((ot_word_t)(a_)), "rJ"((ot_word_t)(b_)))
 // clang-format on
 
 #define HARDENED_TRAP_()                      \
@@ -599,7 +603,7 @@ inline ot_word_t ct_cmovw(ct_boolw_t c, ot_word_t a, ot_word_t b) {
 
 #define HARDENED_CHECK_(op_, a_, b_)                                          \
   do {                                                                        \
-    if (!((uintptr_t)(a_)OT_CAT(HARDENED_CHECK_C_OP_, op_)(uintptr_t)(b_))) { \
+    if (!((ot_word_t)(a_)OT_CAT(HARDENED_CHECK_C_OP_, op_)(ot_word_t)(b_))) { \
       asm volatile("unimp");                                                  \
     }                                                                         \
   } while (false)

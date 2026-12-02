@@ -2,7 +2,7 @@
 <!-- BEGIN CMDGEN util/mdbook_regression_links.py --hjson hw/ip/cheriot_mem_sys/data/cheriot_mem_sys.hjson --top earlgrey -->
 | Regression | Version | [Stages](https://opentitan.org/book/doc/project_governance/development_stages.html) | Results |
 |-|-|-|-|
- [`cheriot_mem_sys`](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/dashboard.html) | 1.0.0 | D1, V0 | ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/test.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/passing.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/functional.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/code.svg) |
+ [`cheriot_mem_sys`](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/dashboard.html) | 1.0.0 | D2, V0 | ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/test.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/passing.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/functional.svg) ![](https://dashboard.reports.lowrisc.org/opentitan/earlgrey/badge/cheriot_mem_sys/code.svg) |
 
 <!-- END CMDGEN -->
 
@@ -36,10 +36,17 @@ SRAM are stored using a `sram_ctrl`.
   without an error in an epoch register of the form the CHERIoT RTOS revoker uses.
 - Per-port access checking: each of the four requesters may only reach the meta SRAM region it owns,
   with word-granular accesses only.
-- Fatal alert on a CSR bus integrity fault, an invalid encoding of the capability tag of a core
-  request, a meta SRAM response integrity fault, a meta SRAM device error, a fault the revocation
-  engine reports, or what the core cannot produce around a capability store to the NVM (an
-  integrity fault, a partial store, or a request out of sequence).
+- Lockstep (parameter `SecLockstep`, on by default): a second copy of the subsystem's logic,
+  without the CSRs, the interrupt and the alert senders, runs `LockstepOffset` cycles (one by
+  default) behind the main copy on the same inputs, except for the CHERIoT mode enable, which it
+  receives on an input of its own. Their outputs are compared, and so are their mode enables.
+- Shadow registers for the sweep configuration of the revocation engine, with a recoverable alert
+  on a mismatching update.
+- Fatal alert on a lockstep mismatch, a mismatching or invalid mode enable of the two copies, a
+  CSR bus integrity fault, a shadow register storage error, an invalid encoding of the capability
+  tag of a core request, a meta SRAM response integrity fault, a meta SRAM device error, a fault
+  the revocation engine reports, or what the core cannot produce around a capability store to the
+  NVM (an integrity fault, a partial store, or a request out of sequence).
 
 ## Description
 
@@ -60,8 +67,7 @@ read nor write capability tags.
 
 Requests that the subsystem generates or rewrites get command and data integrity, so end-to-end bus
 integrity is intended to hold from the Ibex lockstep through the CHERIoT HWIP domain to the
-storage cells; this relies on lockstep operation of the CHERIoT memory subsystem, which is not
-implemented yet.
+storage cells; this relies on the lockstep operation of the CHERIoT memory subsystem.
 An integrity fault raises the `fatal_fault` alert.
 
 

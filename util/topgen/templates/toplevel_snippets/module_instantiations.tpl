@@ -43,8 +43,9 @@ max_intrwidth = (max(len(x.name) for x in interrupts)
 alert_info = top["alert_connections"].get(lib.alert_conn_key(m["name"], partition), {})
 has_params, param_items = lib.get_params(top, m, partition)
 
-## Scan / DFT ports are emitted only for the primary partition of a split IP.
-has_scan = (block.scan or block.scan_reset or block.scan_en) and partition == lib.PART_PRIMARY
+## Scan / DFT ports are emitted for one partition of a split IP only, the one that the IP names in
+## scan_partition (the primary partition by default).
+has_scan = (block.scan or block.scan_reset or block.scan_en) and partition == block.scan_partition
 scan_src_is_local = feature_info["dft_source_in_domain"][domain]
 has_interrupts = len(interrupts) > 0
 has_cio_inputs = len(inputs + inouts) > 0
@@ -88,10 +89,9 @@ else:
     is_shadowed_port = lib.is_shadowed_port(block, port)
     unmanaged_reset = is_unmanaged_reset(top, reset['name'])
     reset_port = lib.get_reset_path(top, reset, domain, False, unmanaged_reset)
-    shadowed_port = lib.get_reset_path(top, reset, domain, True, unmanaged_reset)
 %>\
   % if is_shadowed_port:
-    .${lib.shadow_name(port)}(${shadowed_port}),
+    .${lib.shadow_name(port)}(${lib.get_reset_path(top, reset, domain, True, unmanaged_reset)}),
   % endif
     .${port}(${reset_port})${"" if (last_section == "reset" and loop.last) else ","}
   % endfor
@@ -187,24 +187,36 @@ else:
     // Interrupt source vector
     .intr_src_i(${prefix}intr_vector)
 % elif m.get("template_type") == "pinmux":
+<%
+  ## For now only the primary partition connects the CIO signals. The secondary partition is tied
+  ## off. The use of periph_conn ensures both partitions will use the same naming and tie-off
+  ## values once the muxing is implemented.
+  is_pinmux_primary = partition == lib.PART_PRIMARY
+  def periph_conn(cio, tie_off):
+    return cio if is_pinmux_primary else tie_off
+%>\
 
-    .periph_to_mio_i   (mio_d2p   ),
-    .periph_to_mio_oe_i(mio_en_d2p),
-    .mio_to_periph_o   (mio_p2d   ),
+    .periph_to_mio_i   (${periph_conn("mio_d2p", "'0")}),
+    .periph_to_mio_oe_i(${periph_conn("mio_en_d2p", "'0")}),
+    .mio_to_periph_o   (${periph_conn("mio_p2d", "")}),
+  % if is_pinmux_primary:
 
     .mio_attr_o,
     .mio_out_o,
     .mio_oe_o,
     .mio_in_i,
+  % endif
 
-    .periph_to_dio_i   (dio_d2p   ),
-    .periph_to_dio_oe_i(dio_en_d2p),
-    .dio_to_periph_o   (dio_p2d   ),
+    .periph_to_dio_i   (${periph_conn("dio_d2p", "'0")}),
+    .periph_to_dio_oe_i(${periph_conn("dio_en_d2p", "'0")}),
+    .dio_to_periph_o   (${periph_conn("dio_p2d", "")})${"," if is_pinmux_primary else ""}
+  % if is_pinmux_primary:
 
     .dio_attr_o,
     .dio_out_o,
     .dio_oe_o,
     .dio_in_i
+  % endif
 % elif m.get("template_type") == "alert_handler":
 <% alert_tx, alert_rx = alert_handler_signals(m["type"]) %>\
 

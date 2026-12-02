@@ -12,14 +12,28 @@ package rram_ctrl_env_pkg;
   import cip_base_pkg::*;
   import dv_base_reg_pkg::*;
   import csr_utils_pkg::*;
-  import rram_ctrl_pkg::*;
   import rram_ctrl_core_ral_pkg::*;
   import rram_ctrl_host_ral_pkg::*;
   import rram_macro_prim_ral_pkg::*;
 
+  import prim_mubi_pkg::mubi4_t;
+  import prim_mubi_pkg::MuBi4False;
+  import prim_mubi_pkg::MuBi4True;
+
+  import rram_ctrl_pkg::DataWidth;
+  import rram_ctrl_pkg::WordsPerPage;
+  import rram_ctrl_pkg::OtpStartPage;
+  import rram_ctrl_pkg::NumOutstandingRdReq;
+
   import nvm_otp_key_agent_pkg::nvm_otp_key_agent_cfg;
   import nvm_otp_key_agent_pkg::nvm_otp_key_rsp_seq_item;
   import nvm_otp_key_agent_pkg::nvm_otp_key_agent;
+
+  import rram_ctrl_reg_pkg::NumRegions;
+  import rram_ctrl_reg_pkg::NumDataPages;
+  import rram_ctrl_reg_pkg::NumInfoPages;
+
+  import rram_ctrl_bkdr_util_pkg::rram_ctrl_bkdr_util;
 
   // Macro includes
   `include "uvm_macros.svh"
@@ -59,13 +73,11 @@ package rram_ctrl_env_pkg;
     NumRramCtrlIntr = 7
   } rram_ctrl_intr_e;
 
-  // Functions
-
-  // Package sources
   `include "rram_ctrl_env_cfg.sv"
   `include "rram_ctrl_env_cov.sv"
   `include "rram_ctrl_virtual_sequencer.sv"
   `include "rram_ctrl_reg_predictor_filter.sv"
+  `include "rram_ctrl_reg_cbs.svh"
   `include "rram_ctrl_scoreboard.sv"
   `include "rram_ctrl_env.sv"
   `include "rram_ctrl_vseq_list.sv"

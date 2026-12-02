@@ -30,6 +30,21 @@
                     value: "0x0",
                 },
                 {
+                    name: "OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION",
+                    // Select KMAC as keymgr_dpe KDF engine (kHardenedBoolFalse).
+                    value: "0x1d4",
+                },
+                {
+                    name: "OWNER_SW_CFG_ROM_KEYMGR_KDF_ENGINE_SELECTION_REGWEN",
+                    // Leave the KDF engine selection unlocked (kHardenedBoolFalse).
+                    value: "0x1d4",
+                },
+                {
+                    name: "OWNER_SW_CFG_ROM_KEYMGR_LOAD_ROOT_KEY_LOCK_EN",
+                    // Leave the keymgr_dpe root key load unlocked (kHardenedBoolFalse).
+                    value: "0x1d4",
+                },
+                {
                     name: "OWNER_SW_CFG_ROM_ALERT_CLASS_EN"
                     // Set the enables to kAlertEnableNone.
                     // See `alert_enable_t`
@@ -49,6 +64,7 @@
                     // See `alert_class_t`
                     // in sw/device/silicon_creator/lib/drivers/alert.h
                     value: [
+                        "0x94949494",
                         "0x94949494",
                         "0x94949494",
                         "0x94949494",
@@ -168,19 +184,19 @@
                 },
                 {
                     name: "OWNER_SW_CFG_ROM_ALERT_DIGEST_DEV",
-                    value: "0x363b8f75",
+                    value: "0xed05c026",
                 },
                 {
                     name: "OWNER_SW_CFG_ROM_ALERT_DIGEST_PROD",
-                    value: "0x5893a89a",
+                    value: "0x83ade7c9",
                 },
                 {
                     name: "OWNER_SW_CFG_ROM_ALERT_DIGEST_PROD_END",
-                    value: "0xacd84c1f",
+                    value: "0x77e6034c",
                 },
                 {
                     name: "OWNER_SW_CFG_ROM_ALERT_DIGEST_RMA",
-                    value: "0xf2ed003e",
+                    value: "0x29d34f6d",
                 },
                 {
                     name: "OWNER_SW_CFG_ROM_SENSOR_CTRL_ALERT_CFG",

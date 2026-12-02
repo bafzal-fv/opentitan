@@ -184,6 +184,7 @@ With `NumBootStages = 2`, the `CreatorInt` and `OwnerInt` stages are omitted; th
 Regardless of `boot_stage`, software can force an advance call to use only `message = SW_CDI_INPUT` (dropping HW binding values) by setting `CONTROL_SHADOWED.SW_BINDING_ONLY`.
 To prevent a later `boot_stage` from clearing this option to maliciously reconstruct earlier keys, the `ENFORCE_SW_BINDING` register locks this behavior.
 Once set, every subsequent advance call from a parent with `boot_stage <= 3` (i.e. a stage that would consume HW binding values) must use `SW_BINDING_ONLY`, permanently blocking access to HW binding values until the next reset.
+If `SW_BINDING_ONLY` is not set the advance call will raise an `invalid_op` error (see !!ENFORCE_SW_BINDING).
 Advance calls from parents with `boot_stage > 3` are not affected, as their message is `SW_CDI_INPUT` regardless of `SW_BINDING_ONLY`.
 
 At the end of a successful advance operation, the following updates are made for the slot selected by `SLOT_DST_SEL`:
@@ -328,7 +329,7 @@ Which engines are present is selected at design time with the `KdfEngineSel` par
 | `KdfEngineBoth` | Software selects the engine at run time with [`KDF_ENGINE_SHADOWED`](registers.md#kdf_engine_shadowed).     |
 
 With `KdfEngineBoth`, `KDF_ENGINE_SHADOWED.SEL` selects the engine: `kMultiBitBool4False` (reset value) selects KMAC and `kMultiBitBool4True` selects OTBN.
-With `KdfEngineKmac` or `KdfEngineOtbn` the engine is hard-wired and the register value is ignored, although values other than `kMultiBitBool4False` or `kMultiBitBool4True` will raise `ERR_CODE.INVALID_OP`.
+With `KdfEngineKmac` or `KdfEngineOtbn`, the engine is hard-wired and the register value is ignored.
 Writes to `KDF_ENGINE_SHADOWED` can be locked until the next reset by clearing `KDF_ENGINE_REGWEN.EN`.
 
 The selection that is in use is latched internally and only follows `KDF_ENGINE_SHADOWED` while no operation is ongoing.
@@ -351,13 +352,14 @@ While the internal key is valid (meaning either a derivation or generation is on
 
 #### Sensitive key indicator
 
-When OTBN is the KDF engine the internal key, which must never be visible to software, is handed to OTBN.
-To protect it, keymgr_dpe asserts `sensitive_key_o` (`mubi4`, `kMultiBitBool4True`) while both of the following hold:
-* OTBN is the selected KDF engine.
-* The internal key is valid, i.e. it is being forwarded to the KDF engine.
+The internal key, which must never be visible to software, is handed to the selected KDF engine over the same sideload interface that also carries the sideload key of that engine.
+To protect it, keymgr_dpe provides one sensitive key indicator (`mubi4`) per engine:
+* `kmac_sensitive_key_o` is `kMultiBitBool4True` while KMAC is the selected KDF engine and the internal key is valid, i.e. it is being forwarded to KMAC.
+* `otbn_sensitive_key_o` is `kMultiBitBool4True` while OTBN is the selected KDF engine and the internal key is valid, i.e. it is being forwarded to OTBN.
 
-OTBN receives this signal as `keymgr_sensitive_key` and is required to ensure this key is never exposed to the host SW.
-If KMAC is the only engine (`KdfEngineKmac`), `sensitive_key_o` is constantly `kMultiBitBool4False`.
+Otherwise, the indicators are `kMultiBitBool4False`.
+If KMAC is the only engine (`KdfEngineKmac`), `otbn_sensitive_key_o` is constantly `kMultiBitBool4False`.
+If OTBN is the only engine (`KdfEngineOtbn`), `kmac_sensitive_key_o` is constantly `kMultiBitBool4False`.
 
 ### KDF Details
 
@@ -370,12 +372,14 @@ During advance operations, KDF inputs are 0 padded to `AdvDataWidth` bits. Depen
 * `health_st_measurement` is a 128-bit domain separator (i.e. diversification constant) that depends on the life cycle stage. This value is received from peripheral LC port.
 * `rom_descriptors` are `NumRomDigestInputs` hash values received from the respective ROM controller(s). Each digest is 256-bits.
 * `field_entropy` is a 256-bit secret received from the `field_entropy` port. If the secret is not marked as valid, the 256-bit netlist constant `RndCnstFieldEntropySeed` is used instead.
-* `creator_seed` is 256-bit creator secret received from the `SECRET2` OTP partition..
-* `owner_seed` is 256-bit owner secret received from the `SECRET3` OTP partition.
+* `creator_seed` is a 256-bit creator secret received from the `creator_seed` port. Its source depends on the integration (OTP on Darjeeling, RRAM on Earl Grey).
+* `owner_seed` is a 256-bit owner secret received from the `owner_seed` port. Its source depends on the integration (OTP on Darjeeling, RRAM on Earl Grey).
+* `sw_binding` is the 256-bit software binding value (32-bit × `NumSwBindingReg`)
 
 During key generation operations, KDF inputs are 0 padded to `GenDataWidth` bits. Some diversification constants are:
 * `dest_seed` is a 256-bit diversification value for each cryptographic key type {AES, KMAC, OTBN, HMAC}.
 * `output_key` is a 256-bit diversification value for distinguishing software and sideload keys.
+* `salt` is the 256-bit salt value (32-bit × `NumSaltReg`)
 
 ### Life Cycle Connection
 The function of the key manager is directly managed by the [life cycle controller](../../lc_ctrl/README.md#key_manager_en).

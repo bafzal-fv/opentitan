@@ -97,6 +97,7 @@ name:
   smoke_dir: "{otbn_dir}/dv/smoke"
   multi_err_dir: "{otbn_dir}/dv/otbnsim/test/simple/multi"
   wfi_dir: "{proj_root}/sw/otbn/wfi"
+  urnd_ctrl_dir: "{proj_root}/sw/otbn/urnd_ctrl"
 
   run_modes: [
     // Run the random instruction generator and build the one resulting binary
@@ -150,6 +151,14 @@ name:
       name: build_otbn_wfi_binary_mode
       pre_run_cmds: [
         "{gen_fixed} --src-dir {wfi_dir} {otbn_elf_dir}"
+      ]
+    }
+
+    // Build the directed URND control test in {otbn_elf_dir}.
+    {
+      name: build_otbn_urnd_ctrl_binary_mode
+      pre_run_cmds: [
+        "{gen_fixed} --src-dir {urnd_ctrl_dir} {otbn_elf_dir}"
       ]
     }
   ]
@@ -398,6 +407,13 @@ name:
       en_run_modes: ["build_otbn_wfi_binary_mode"]
       reseed: 1 // directed test
     }
+
+    {
+      name: "otbn_urnd_ctrl"
+      uvm_test_seq: "otbn_urnd_ctrl_vseq"
+      en_run_modes: ["build_otbn_urnd_ctrl_binary_mode"]
+      reseed: 1
+    }
   ]
 
   // List of regressions.
@@ -427,9 +443,7 @@ name:
         "otbn_smoke", "otbn_smoke_vectorized", "otbn_single", "otbn_csr_hw_reset", "otbn_csr_rw",
         "otbn_csr_bit_bash", "otbn_csr_aliasing",
         "otbn_csr_mem_rw_with_rand_reset",
-        "otbn_mem_partial_access",
-        # V1 but known broken
-        # "otbn_mem_walk",
+        "otbn_mem_partial_access", "otbn_mem_walk",
         # V2
         "otbn_reset", "otbn_multi", "otbn_stress_all",
         "otbn_zero_state_err_urnd", "otbn_sw_errs_fatal_chk", "otbn_alert_test",

@@ -58,6 +58,7 @@ module darjeeling_pd_main #(
         kmac_pkg::AppCfgLcCtrl,
         kmac_pkg::AppCfgRomCtrl,
         kmac_pkg::AppCfgRomCtrl},
+  parameter int KmacAppIdxKeyMgr = 0,
   // parameters for otbn
   parameter bit OtbnStub = 0,
   parameter otbn_pkg::regfile_e OtbnRegFile = otbn_pkg::RegFileFF,
@@ -305,13 +306,13 @@ module darjeeling_pd_main #(
   output prim_alert_pkg::alert_rx_t [7:0] alert_rx_pd_aon_o,
   input  prim_alert_pkg::alert_tx_t [7:0] alert_tx_pd_aon_i,
 
-  // Clocks from clkmgr in power domain Aon
-  input clkmgr_pkg::clkmgr_out_t    clkmgr_clocks_i,
-  input clkmgr_pkg::clkmgr_cg_en_t  clkmgr_cg_en_i,
+  // Clocks from the primary partition of the clkmgr in power domain Aon
+  input clkmgr_pkg::clkmgr_out_primary_t    clkmgr_clocks_i,
+  input clkmgr_pkg::clkmgr_cg_en_primary_t  clkmgr_cg_en_i,
 
-  // Resets from rstmgr in power domain Aon
-  input rstmgr_pkg::rstmgr_out_t    rstmgr_resets_i,
-  input rstmgr_pkg::rstmgr_rst_en_t rstmgr_rst_en_i,
+  // Resets from the primary partition of the rstmgr in power domain Aon
+  input rstmgr_pkg::rstmgr_out_primary_t    rstmgr_resets_i,
+  input rstmgr_pkg::rstmgr_rst_en_primary_t rstmgr_rst_en_i,
 
   // Manual DFT signals
   input                        scan_rst_ni, // reset used for test mode
@@ -583,6 +584,7 @@ module darjeeling_pd_main #(
   kmac_pkg::app_req_t [KmacNumAppIntf-1:0] kmac_app_req;
   kmac_pkg::app_rsp_t [KmacNumAppIntf-1:0] kmac_app_rsp;
   logic       kmac_en_masking;
+  prim_mubi_pkg::mubi4_t       kmac_keymgr_sensitive_key;
   kmac_pkg::app_req_t       otbn_keymgr_app_req;
   kmac_pkg::app_rsp_t       otbn_keymgr_app_rsp;
   prim_mubi_pkg::mubi4_t       otbn_keymgr_sensitive_key;
@@ -838,10 +840,10 @@ module darjeeling_pd_main #(
   assign lpg_rst_en[0] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
   // peri_spi_device_Main
   assign lpg_cg_en[1] = clkmgr_cg_en_i.io_peri;
-  assign lpg_rst_en[1] = rstmgr_rst_en_i.spi_device[rstmgr_pkg::DomainMainSel];
+  assign lpg_rst_en[1] = rstmgr_rst_en_i.spi_device;
   // peri_i2c0_Main
   assign lpg_cg_en[2] = clkmgr_cg_en_i.io_peri;
-  assign lpg_rst_en[2] = rstmgr_rst_en_i.i2c0[rstmgr_pkg::DomainMainSel];
+  assign lpg_rst_en[2] = rstmgr_rst_en_i.i2c0;
   // timers_lc_io_Main
   assign lpg_cg_en[3] = clkmgr_cg_en_i.io_timers;
   assign lpg_rst_en[3] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
@@ -850,97 +852,78 @@ module darjeeling_pd_main #(
   assign lpg_rst_en[4] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
   // peri_spi_host0_Main
   assign lpg_cg_en[5] = clkmgr_cg_en_i.io_peri;
-  assign lpg_rst_en[5] = rstmgr_rst_en_i.spi_host0[rstmgr_pkg::DomainMainSel];
+  assign lpg_rst_en[5] = rstmgr_rst_en_i.spi_host0;
   // powerup_por_io_Aon
   assign lpg_cg_en[6] = clkmgr_cg_en_i.io_powerup;
   assign lpg_rst_en[6] = rstmgr_rst_en_i.por_io[rstmgr_pkg::DomainAonSel];
-  // powerup_lc_io_Aon
+  // powerup_lc_io_Main
   assign lpg_cg_en[7] = clkmgr_cg_en_i.io_powerup;
-  assign lpg_rst_en[7] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainAonSel];
+  assign lpg_rst_en[7] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
+  // powerup_por_aon_Aon
+  assign lpg_cg_en[8] = clkmgr_cg_en_i.aon_powerup;
+  assign lpg_rst_en[8] = rstmgr_rst_en_i.por_aon[rstmgr_pkg::DomainAonSel];
   // timers_lc_io_Aon
-  assign lpg_cg_en[8] = clkmgr_cg_en_i.io_timers;
-  assign lpg_rst_en[8] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainAonSel];
+  assign lpg_cg_en[9] = clkmgr_cg_en_i.io_timers;
+  assign lpg_rst_en[9] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainAonSel];
   // infra_lc_io_Main
-  assign lpg_cg_en[9] = clkmgr_cg_en_i.io_infra;
-  assign lpg_rst_en[9] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[10] = clkmgr_cg_en_i.io_infra;
+  assign lpg_rst_en[10] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainMainSel];
   // infra_lc_Main
-  assign lpg_cg_en[10] = clkmgr_cg_en_i.main_infra;
-  assign lpg_rst_en[10] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[11] = clkmgr_cg_en_i.main_infra;
+  assign lpg_rst_en[11] = rstmgr_rst_en_i.lc;
   // infra_lc_io_Aon
-  assign lpg_cg_en[11] = clkmgr_cg_en_i.io_infra;
-  assign lpg_rst_en[11] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainAonSel];
+  assign lpg_cg_en[12] = clkmgr_cg_en_i.io_infra;
+  assign lpg_rst_en[12] = rstmgr_rst_en_i.lc_io[rstmgr_pkg::DomainAonSel];
   // infra_sys_Main
-  assign lpg_cg_en[12] = clkmgr_cg_en_i.main_infra;
-  assign lpg_rst_en[12] = rstmgr_rst_en_i.sys[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[13] = clkmgr_cg_en_i.main_infra;
+  assign lpg_rst_en[13] = rstmgr_rst_en_i.sys;
   // secure_lc_Main
-  assign lpg_cg_en[13] = clkmgr_cg_en_i.main_secure;
-  assign lpg_rst_en[13] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[14] = clkmgr_cg_en_i.main_secure;
+  assign lpg_rst_en[14] = rstmgr_rst_en_i.lc;
   // aes_trans_lc_Main
-  assign lpg_cg_en[14] = clkmgr_cg_en_i.main_aes;
-  assign lpg_rst_en[14] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[15] = clkmgr_cg_en_i.main_aes;
+  assign lpg_rst_en[15] = rstmgr_rst_en_i.lc;
   // hmac_trans_lc_Main
-  assign lpg_cg_en[15] = clkmgr_cg_en_i.main_hmac;
-  assign lpg_rst_en[15] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[16] = clkmgr_cg_en_i.main_hmac;
+  assign lpg_rst_en[16] = rstmgr_rst_en_i.lc;
   // kmac_trans_lc_Main
-  assign lpg_cg_en[16] = clkmgr_cg_en_i.main_kmac;
-  assign lpg_rst_en[16] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[17] = clkmgr_cg_en_i.main_kmac;
+  assign lpg_rst_en[17] = rstmgr_rst_en_i.lc;
   // otbn_trans_lc_Main
-  assign lpg_cg_en[17] = clkmgr_cg_en_i.main_otbn;
-  assign lpg_rst_en[17] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainMainSel];
+  assign lpg_cg_en[18] = clkmgr_cg_en_i.main_otbn;
+  assign lpg_rst_en[18] = rstmgr_rst_en_i.lc;
 
 // Tie off unused clock- and reset enables
 //VCS coverage off
 // pragma coverage off
   prim_mubi_pkg::mubi4_t [3:0] unused_cg_en;
-  prim_mubi_pkg::mubi4_t [15:0] unused_rst_en;
+  prim_mubi_pkg::mubi4_t [7:0] unused_rst_en;
 
-  assign unused_cg_en[0] = clkmgr_cg_en_i.aon_infra;
-  assign unused_cg_en[1] = clkmgr_cg_en_i.aon_powerup;
+  assign unused_cg_en[0] = clkmgr_cg_en_i.aon_gated_powerup;
+  assign unused_cg_en[1] = clkmgr_cg_en_i.aon_infra;
   assign unused_cg_en[2] = clkmgr_cg_en_i.aon_timers;
   assign unused_cg_en[3] = clkmgr_cg_en_i.main_powerup;
 
-  assign unused_rst_en[0] = rstmgr_rst_en_i.i2c0[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[1] = rstmgr_rst_en_i.lc[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[2] = rstmgr_rst_en_i.lc_aon[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[3] = rstmgr_rst_en_i.lc_aon[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[4] = rstmgr_rst_en_i.lc_io_shadowed[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[5] = rstmgr_rst_en_i.lc_io_shadowed[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[6] = rstmgr_rst_en_i.lc_shadowed[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[7] = rstmgr_rst_en_i.lc_shadowed[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[8] = rstmgr_rst_en_i.por[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[9] = rstmgr_rst_en_i.por[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[10] = rstmgr_rst_en_i.por_aon[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[11] = rstmgr_rst_en_i.por_aon[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[12] = rstmgr_rst_en_i.por_io[rstmgr_pkg::DomainMainSel];
-  assign unused_rst_en[13] = rstmgr_rst_en_i.spi_device[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[14] = rstmgr_rst_en_i.spi_host0[rstmgr_pkg::DomainAonSel];
-  assign unused_rst_en[15] = rstmgr_rst_en_i.sys[rstmgr_pkg::DomainAonSel];
+  assign unused_rst_en[0] = rstmgr_rst_en_i.lc_aon[rstmgr_pkg::DomainAonSel];
+  assign unused_rst_en[1] = rstmgr_rst_en_i.lc_aon[rstmgr_pkg::DomainMainSel];
+  assign unused_rst_en[2] = rstmgr_rst_en_i.lc_io_shadowed[rstmgr_pkg::DomainAonSel];
+  assign unused_rst_en[3] = rstmgr_rst_en_i.lc_io_shadowed[rstmgr_pkg::DomainMainSel];
+  assign unused_rst_en[4] = rstmgr_rst_en_i.lc_shadowed;
+  assign unused_rst_en[5] = rstmgr_rst_en_i.por;
+  assign unused_rst_en[6] = rstmgr_rst_en_i.por_aon[rstmgr_pkg::DomainMainSel];
+  assign unused_rst_en[7] = rstmgr_rst_en_i.por_io[rstmgr_pkg::DomainMainSel];
 // pragma coverage on
 //VCS coverage on
 
 // Tie off unused clocks and resets
 //VCS coverage off
 // pragma coverage off
-  logic [2:0] unused_clocks;
-  assign unused_clocks[0] = clkmgr_clocks_i.clk_aon_infra;
-  assign unused_clocks[1] = clkmgr_clocks_i.clk_aon_timers;
-  assign unused_clocks[2] = clkmgr_clocks_i.clk_main_powerup;
+  logic [0:0] unused_clocks;
+  assign unused_clocks[0] = clkmgr_clocks_i.clk_main_powerup;
 
-  logic [13:0] unused_resets;
-  assign unused_resets[0] = rstmgr_resets_i.rst_i2c0_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[1] = rstmgr_resets_i.rst_lc_aon_n[rstmgr_pkg::DomainMainSel];
-  assign unused_resets[2] = rstmgr_resets_i.rst_lc_io_shadowed_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[3] = rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[4] = rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[5] = rstmgr_resets_i.rst_por_aon_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[6] = rstmgr_resets_i.rst_por_aon_n[rstmgr_pkg::DomainMainSel];
-  assign unused_resets[7] = rstmgr_resets_i.rst_por_io_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[8] = rstmgr_resets_i.rst_por_io_n[rstmgr_pkg::DomainMainSel];
-  assign unused_resets[9] = rstmgr_resets_i.rst_por_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[10] = rstmgr_resets_i.rst_por_n[rstmgr_pkg::DomainMainSel];
-  assign unused_resets[11] = rstmgr_resets_i.rst_spi_device_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[12] = rstmgr_resets_i.rst_spi_host0_n[rstmgr_pkg::DomainAonSel];
-  assign unused_resets[13] = rstmgr_resets_i.rst_sys_n[rstmgr_pkg::DomainAonSel];
+  logic [1:0] unused_resets;
+  assign unused_resets[0] = rstmgr_resets_i.rst_por_io_n;
+  assign unused_resets[1] = rstmgr_resets_i.rst_por_n;
 // pragma coverage on
 //VCS coverage on
 
@@ -951,7 +934,7 @@ module darjeeling_pd_main #(
   ) u_uart0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_peri),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // Interrupts
     .intr_tx_watermark_o (intr_uart0_tx_watermark),
@@ -991,7 +974,7 @@ module darjeeling_pd_main #(
   ) u_gpio0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_peri),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // Interrupts
     .intr_gpio_o(intr_gpio0_gpio),
@@ -1024,7 +1007,7 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_peri),
     .scan_clk_i(clkmgr_clocks_i.clk_io_peri),
-    .rst_ni(rstmgr_resets_i.rst_spi_device_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_spi_device_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -1076,7 +1059,7 @@ module darjeeling_pd_main #(
   ) u_i2c0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_peri),
-    .rst_ni(rstmgr_resets_i.rst_i2c0_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_i2c0_n),
 
     // Interrupts
     .intr_fmt_threshold_o   (intr_i2c0_fmt_threshold),
@@ -1125,7 +1108,7 @@ module darjeeling_pd_main #(
   ) u_rv_timer (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_timers),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // Interrupts
     .intr_timer_expired_hart0_timer0_o(intr_rv_timer_timer_expired_hart0_timer0),
@@ -1160,8 +1143,8 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_secure),
     .clk_edn_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_otp_operation_done_o(intr_otp_ctrl_otp_operation_done),
@@ -1213,7 +1196,7 @@ module darjeeling_pd_main #(
   ) u_otp_macro (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -1266,8 +1249,8 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_secure),
     .clk_kmac_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
-    .rst_kmac_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
+    .rst_kmac_ni(rstmgr_resets_i.rst_lc_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -1337,9 +1320,9 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_secure),
     .clk_edn_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_io_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_io_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_classa_o(intr_alert_handler_classa),
@@ -1373,7 +1356,7 @@ module darjeeling_pd_main #(
   ) u_spi_host0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_peri),
-    .rst_ni(rstmgr_resets_i.rst_spi_host0_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_spi_host0_n),
 
     // Interrupts
     .intr_error_o    (intr_spi_host0_error),
@@ -1404,16 +1387,16 @@ module darjeeling_pd_main #(
     .tl_o(spi_host0_tl_rsp)
   );
 
-  pinmux #(
+  pinmux_part_primary #(
     .AlertAsyncOn(alert_handler_reg_pkg::AsyncOn[19]),
     .AlertSkewCycles(top_pkg::AlertSkewCycles),
     .TargetCfg(PinmuxTargetCfg)
-  ) u_pinmux (
+  ) u_pinmux_part_primary (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_powerup),
-    .clk_aon_i(clkmgr_clocks_i.clk_aon_powerup),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainAonSel]),
-    .rst_aon_ni(rstmgr_resets_i.rst_lc_aon_n[rstmgr_pkg::DomainAonSel]),
+    .clk_aon_i(clkmgr_clocks_i.clk_aon_gated_powerup),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
+    .rst_aon_ni(rstmgr_resets_i.rst_lc_aon_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -1428,23 +1411,39 @@ module darjeeling_pd_main #(
     .tl_i(pinmux_tl_req),
     .tl_o(pinmux_tl_rsp),
 
-    .periph_to_mio_i   (mio_d2p   ),
+    .periph_to_mio_i   (mio_d2p),
     .periph_to_mio_oe_i(mio_en_d2p),
-    .mio_to_periph_o   (mio_p2d   ),
+    .mio_to_periph_o   (mio_p2d),
 
     .mio_attr_o,
     .mio_out_o,
     .mio_oe_o,
     .mio_in_i,
 
-    .periph_to_dio_i   (dio_d2p   ),
+    .periph_to_dio_i   (dio_d2p),
     .periph_to_dio_oe_i(dio_en_d2p),
-    .dio_to_periph_o   (dio_p2d   ),
+    .dio_to_periph_o   (dio_p2d),
 
     .dio_attr_o,
     .dio_out_o,
     .dio_oe_o,
     .dio_in_i
+  );
+
+  pinmux_part_secondary u_pinmux_part_secondary (
+    // Clock and reset connections
+    .clk_i(clkmgr_clocks_i.clk_io_powerup),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
+
+
+
+    .periph_to_mio_i   ('0),
+    .periph_to_mio_oe_i('0),
+    .mio_to_periph_o   (),
+
+    .periph_to_dio_i   ('0),
+    .periph_to_dio_oe_i('0),
+    .dio_to_periph_o   ()
   );
 
   rv_dm #(
@@ -1459,8 +1458,8 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
     .clk_lc_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_sys_n[rstmgr_pkg::DomainMainSel]),
-    .rst_lc_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_sys_n),
+    .rst_lc_ni(rstmgr_resets_i.rst_lc_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -1507,7 +1506,7 @@ module darjeeling_pd_main #(
   ) u_rv_plic (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // alert_handler[24]: fatal_fault
     .alert_tx_o(alert_tx[24]),
@@ -1544,9 +1543,9 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_aes),
     .clk_edn_i(clkmgr_clocks_i.clk_main_aes),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
 
     // alert_handler[25]: recov_ctrl_update_err
     // alert_handler[26]: fatal_fault
@@ -1571,7 +1570,7 @@ module darjeeling_pd_main #(
   ) u_hmac (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_hmac),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_hmac_done_o (intr_hmac_hmac_done),
@@ -1599,6 +1598,7 @@ module darjeeling_pd_main #(
     .SecIdleAcceptSwMsg(SecKmacIdleAcceptSwMsg),
     .NumAppIntf(KmacNumAppIntf),
     .AppCfg(KmacAppCfg),
+    .AppIdxKeyMgr(KmacAppIdxKeyMgr),
     .RndCnstLfsrSeed(RndCnstKmacLfsrSeed),
     .RndCnstLfsrPerm(RndCnstKmacLfsrPerm),
     .RndCnstBufferLfsrSeed(RndCnstKmacBufferLfsrSeed),
@@ -1607,9 +1607,9 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_kmac),
     .clk_edn_i(clkmgr_clocks_i.clk_main_kmac),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_kmac_done_o (intr_kmac_kmac_done),
@@ -1625,6 +1625,7 @@ module darjeeling_pd_main #(
     .keymgr_key_i(keymgr_dpe_kmac_key),
     .app_i(kmac_app_req),
     .app_o(kmac_app_rsp),
+    .keymgr_sensitive_key_i(kmac_keymgr_sensitive_key),
     .entropy_o(edn0_edn_req[2]),
     .entropy_i(edn0_edn_rsp[2]),
     .idle_o(clkmgr_idle_o[2]),
@@ -1654,9 +1655,9 @@ module darjeeling_pd_main #(
     .clk_i(clkmgr_clocks_i.clk_main_otbn),
     .clk_edn_i(clkmgr_clocks_i.clk_main_secure),
     .clk_otp_i(clkmgr_clocks_i.clk_io_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // Interrupts
     .intr_done_o(intr_otbn_done),
@@ -1715,9 +1716,9 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
     .clk_edn_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_op_done_o(intr_keymgr_dpe_op_done),
@@ -1736,9 +1737,10 @@ module darjeeling_pd_main #(
     .otbn_key_o(keymgr_dpe_otbn_key),
     .kmac_app_o(kmac_app_req[0]),
     .kmac_app_i(kmac_app_rsp[0]),
+    .kmac_sensitive_key_o(kmac_keymgr_sensitive_key),
     .otbn_app_o(otbn_keymgr_app_req),
     .otbn_app_i(otbn_keymgr_app_rsp),
-    .sensitive_key_o(otbn_keymgr_sensitive_key),
+    .otbn_sensitive_key_o(otbn_keymgr_sensitive_key),
     .creator_root_key_i(otp_ctrl_keymgr_creator_root_key),
     .secondary_root_key_i(keymgr_dpe_pkg::KEYMGR_DPE_SECONDARY_ROOT_KEY_DEFAULT),
     .creator_seed_i(otp_ctrl_keymgr_creator_seed),
@@ -1762,7 +1764,7 @@ module darjeeling_pd_main #(
   ) u_csrng (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_cs_cmd_req_done_o(intr_csrng_cs_cmd_req_done),
@@ -1797,7 +1799,7 @@ module darjeeling_pd_main #(
   ) u_entropy_src (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_es_entropy_valid_o     (intr_entropy_src_es_entropy_valid),
@@ -1834,7 +1836,7 @@ module darjeeling_pd_main #(
   ) u_edn0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_edn_cmd_req_done_o(intr_edn0_edn_cmd_req_done),
@@ -1861,7 +1863,7 @@ module darjeeling_pd_main #(
   ) u_edn1 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_edn_cmd_req_done_o(intr_edn1_edn_cmd_req_done),
@@ -1901,8 +1903,8 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
     .clk_otp_i(clkmgr_clocks_i.clk_io_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // alert_handler[42]: fatal_error
     .alert_tx_o(alert_tx[42]),
@@ -1948,8 +1950,8 @@ module darjeeling_pd_main #(
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
     .clk_otp_i(clkmgr_clocks_i.clk_io_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // alert_handler[43]: fatal_error
     .alert_tx_o(alert_tx[43]),
@@ -1987,7 +1989,7 @@ module darjeeling_pd_main #(
   ) u_rom_ctrl0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // alert_handler[44]: fatal
     .alert_tx_o(alert_tx[44]),
@@ -2018,7 +2020,7 @@ module darjeeling_pd_main #(
   ) u_rom_ctrl1 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // alert_handler[45]: fatal
     .alert_tx_o(alert_tx[45]),
@@ -2048,7 +2050,7 @@ module darjeeling_pd_main #(
   ) u_dma (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -2087,7 +2089,7 @@ module darjeeling_pd_main #(
   ) u_mbx0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx0_mbx_ready),
@@ -2125,7 +2127,7 @@ module darjeeling_pd_main #(
   ) u_mbx1 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx1_mbx_ready),
@@ -2163,7 +2165,7 @@ module darjeeling_pd_main #(
   ) u_mbx2 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx2_mbx_ready),
@@ -2201,7 +2203,7 @@ module darjeeling_pd_main #(
   ) u_mbx3 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx3_mbx_ready),
@@ -2239,7 +2241,7 @@ module darjeeling_pd_main #(
   ) u_mbx4 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx4_mbx_ready),
@@ -2277,7 +2279,7 @@ module darjeeling_pd_main #(
   ) u_mbx5 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx5_mbx_ready),
@@ -2315,7 +2317,7 @@ module darjeeling_pd_main #(
   ) u_mbx6 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx6_mbx_ready),
@@ -2353,7 +2355,7 @@ module darjeeling_pd_main #(
   ) u_mbx_jtag (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx_jtag_mbx_ready),
@@ -2391,7 +2393,7 @@ module darjeeling_pd_main #(
   ) u_mbx_pcie0 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx_pcie0_mbx_ready),
@@ -2429,7 +2431,7 @@ module darjeeling_pd_main #(
   ) u_mbx_pcie1 (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_mbx_ready_o(intr_mbx_pcie1_mbx_ready),
@@ -2462,8 +2464,8 @@ module darjeeling_pd_main #(
   ) u_soc_dbg_ctrl (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_io_secure),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_io_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_io_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // alert_handler[67]: fatal_fault
     // alert_handler[68]: recov_ctrl_update_err
@@ -2496,8 +2498,8 @@ module darjeeling_pd_main #(
   ) u_racl_ctrl (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_racl_error_o(intr_racl_ctrl_racl_error),
@@ -2525,8 +2527,8 @@ module darjeeling_pd_main #(
   ) u_ac_range_check (
     // Clock and reset connections
     .clk_i(clkmgr_clocks_i.clk_main_secure),
-    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n[rstmgr_pkg::DomainMainSel]),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_shadowed_ni(rstmgr_resets_i.rst_lc_shadowed_n),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
 
     // Interrupts
     .intr_deny_cnt_reached_o(intr_ac_range_check_deny_cnt_reached),
@@ -2595,10 +2597,10 @@ module darjeeling_pd_main #(
     .clk_edn_i(clkmgr_clocks_i.clk_main_infra),
     .clk_esc_i(clkmgr_clocks_i.clk_io_secure),
     .clk_otp_i(clkmgr_clocks_i.clk_io_secure),
-    .rst_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_edn_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_esc_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
-    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_edn_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_esc_ni(rstmgr_resets_i.rst_lc_io_n),
+    .rst_otp_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // DFT/scan connections
     .scanmode_i,
@@ -2752,8 +2754,8 @@ module darjeeling_pd_main #(
   xbar_main u_xbar_main (
     .clk_main_i(clkmgr_clocks_i.clk_main_infra),
     .clk_fixed_i(clkmgr_clocks_i.clk_io_infra),
-    .rst_main_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_fixed_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_main_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_fixed_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // port: tl_rv_core_ibex__corei
     .tl_rv_core_ibex__corei_i(main_tl_rv_core_ibex__corei_req),
@@ -2956,7 +2958,7 @@ module darjeeling_pd_main #(
 
   xbar_peri u_xbar_peri (
     .clk_peri_i(clkmgr_clocks_i.clk_io_infra),
-    .rst_peri_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_peri_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // port: tl_main
     .tl_main_i(main_tl_peri_req),
@@ -3043,7 +3045,7 @@ module darjeeling_pd_main #(
 
   xbar_mbx u_xbar_mbx (
     .clk_mbx_i(clkmgr_clocks_i.clk_main_infra),
-    .rst_mbx_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
+    .rst_mbx_ni(rstmgr_resets_i.rst_lc_n),
 
     // port: tl_mbx
     .tl_mbx_i(mbx_tl_req_i),
@@ -3099,8 +3101,8 @@ module darjeeling_pd_main #(
   xbar_dbg u_xbar_dbg (
     .clk_dbg_i(clkmgr_clocks_i.clk_main_infra),
     .clk_peri_i(clkmgr_clocks_i.clk_io_infra),
-    .rst_dbg_ni(rstmgr_resets_i.rst_lc_n[rstmgr_pkg::DomainMainSel]),
-    .rst_peri_ni(rstmgr_resets_i.rst_lc_io_n[rstmgr_pkg::DomainMainSel]),
+    .rst_dbg_ni(rstmgr_resets_i.rst_lc_n),
+    .rst_peri_ni(rstmgr_resets_i.rst_lc_io_n),
 
     // port: tl_dbg
     .tl_dbg_i(dbg_tl_req_i),

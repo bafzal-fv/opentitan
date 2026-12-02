@@ -57,8 +57,8 @@ class csrng_err_vseq extends csrng_base_vseq;
     `define HIER_PATH(prefix, suffix) `"prefix.suffix`"
 
     // Turn off assertions
-    $assertoff(0, "tb.entropy_src_if.ReqHighUntilAck_A");
-    $assertoff(0, "tb.entropy_src_if.AckAssertedOnlyWhenReqAsserted_A");
+    `DV_ASSERT_CTRL_REQ("EntropySrcIf_ReqHighUntilAck_A_CTRL", 1'b0)
+    `DV_ASSERT_CTRL_REQ("EntropySrcIf_AckAssertedOnlyWhenReqAsserted_A_CTRL", 1'b0)
     $assertoff(0, `HIER_PATH(`CMD_STAGE_0, u_state_regs_A));
     $assertoff(0, `HIER_PATH(`CMD_STAGE_1, u_state_regs_A));
     $assertoff(0, `HIER_PATH(`CMD_STAGE_2, u_state_regs_A));
@@ -222,7 +222,7 @@ class csrng_err_vseq extends csrng_base_vseq;
         value1 = fifo_err_value[0][path_key];
         value2 = fifo_err_value[1][path_key];
 
-        if (cfg.which_err_code == fifo_write_error || cfg.which_err_code == fifo_read_err) begin
+        if (cfg.which_err_code inside {fifo_write_err, fifo_read_err}) begin
           force_fifo_readwrite_err(path1, path2, path3, value1, value2, 8'b0, fld, 1'b1);
         end else begin
           force_fifo_err(path1, path2, value1, value2, fld, 1'b1);
@@ -277,8 +277,8 @@ class csrng_err_vseq extends csrng_base_vseq;
     end
 
     // Turn assertions back on
-    $asserton(0, "tb.entropy_src_if.ReqHighUntilAck_A");
-    $asserton(0, "tb.entropy_src_if.AckAssertedOnlyWhenReqAsserted_A");
+    `DV_ASSERT_CTRL_REQ("EntropySrcIf_ReqHighUntilAck_A_CTRL", 1'b1)
+    `DV_ASSERT_CTRL_REQ("EntropySrcIf_AckAssertedOnlyWhenReqAsserted_A_CTRL", 1'b1)
     $asserton(0, `HIER_PATH(`CMD_STAGE_0, u_state_regs_A));
     $asserton(0, `HIER_PATH(`CMD_STAGE_1, u_state_regs_A));
     $asserton(0, `HIER_PATH(`CMD_STAGE_2, u_state_regs_A));

@@ -16,7 +16,8 @@ from reggen.feature import Feature
 from reggen.inter_signal import InterSignal
 from reggen.interrupt import Interrupt
 from reggen.lib import (PART_BOTH, PARTITIONS, PART_PRIMARY, PART_SECONDARY, check_bool,
-                        check_int, check_keys, check_list, check_name, filter_by_partition)
+                        check_int, check_keys, check_list, check_name, check_str,
+                        filter_by_partition)
 from reggen.memory import Memory
 from reggen.params import LocalParam, ReggenParams
 from reggen.reg_block import RegBlock
@@ -146,6 +147,10 @@ OPTIONAL_FIELDS = {
     'scan': ['pb', 'Indicates the module have `scanmode_i`'],
     'scan_reset': ['pb', 'Indicates the module have `scan_rst_ni`'],
     'scan_en': ['pb', 'Indicates the module has `scan_en_i`'],
+    'scan_partition': [
+        's', "the partition of a split IP that has the scan ports (`scan`, `scan_reset`, "
+        "`scan_en`): primary or secondary, never both. Defaults to primary."
+    ],
     'SPDX-License-Identifier': [
         's', "License identifier (if using pure json) "
         "Only use this if unable to put this "
@@ -222,6 +227,25 @@ def _add_generated_localparam(params: ReggenParams, what: str, name: str,
                    unpacked_dimensions=None))
 
 
+def _hjson_loads(txt: str, where: str) -> object:
+    '''Parse hjson text, rejecting a key repeated within one object.
+
+    The hook runs on every object at any depth, including objects inside
+    lists. A key may still appear in several different objects. The hjson
+    parser keeps only the last value of a repeated key, so an earlier value
+    would be dropped without any error.
+    '''
+    def no_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        ret: dict[str, object] = {}
+        for key, value in pairs:
+            if key in ret:
+                raise ValueError(f'Duplicate key {key!r} in {where}.')
+            ret[key] = value
+        return ret
+
+    return hjson.loads(txt, use_decimal=True, object_pairs_hook=no_duplicates)
+
+
 @dataclass
 class IpBlock:
     name: str
@@ -251,6 +275,7 @@ class IpBlock:
     partitions: list[str]
     node: str = ''
     is_split_ip: bool = False
+    scan_partition: str = PART_PRIMARY
     alias_impl: str | None = None
 
     def __post_init__(self) -> None:
@@ -402,6 +427,19 @@ class IpBlock:
         is_split_ip = check_bool(rd.get('is_split_ip', False),
                                  'is_split_ip field of ' + what)
 
+        # The scan ports go to one partition only, the one in the power domain where the scan
+        # signals are generated. That partition passes them to the other partition, as for any input
+        # of a split IP. The scan ports are not inter-signals, so this field gives their partition.
+        # The default is the primary partition.
+        scan_partition = check_str(rd.get('scan_partition', PART_PRIMARY),
+                                   'scan_partition field of ' + what)
+        if scan_partition not in (PART_PRIMARY, PART_SECONDARY):
+            raise ValueError(f'scan_partition field of {what} is {scan_partition!r}, but must be '
+                             f'{PART_PRIMARY!r} or {PART_SECONDARY!r}.')
+        if scan_partition == PART_SECONDARY and not is_split_ip:
+            raise ValueError(f'{what} puts its scan ports in the secondary partition, but it '
+                             f'is not a split IP.')
+
         reinits = Signal.from_raw_list('reinit signals for block ' + name,
                                        rd.get('reinit_list', []))
         for sig in reinits:
@@ -540,7 +578,8 @@ class IpBlock:
                        memories, interrupts, no_auto_intr, alerts, no_auto_alert,
                        scan, inter_signals, bus_interfaces, clocking, reinit_list,
                        xputs, wakeups, rst_reqs, expose_reg_if, scan_reset, scan_en,
-                       countermeasures, features, partitions, node, is_split_ip)
+                       countermeasures, features, partitions, node, is_split_ip,
+                       scan_partition)
 
     @staticmethod
     def from_text(txt: str,
@@ -548,9 +587,8 @@ class IpBlock:
                   where: str,
                   node: str = '') -> 'IpBlock':
         '''Load an IpBlock from an hjson description in txt'''
-        return IpBlock.from_raw(param_defaults,
-                                hjson.loads(txt, use_decimal=True), where,
-                                node)
+        return IpBlock.from_raw(param_defaults, _hjson_loads(txt, where),
+                                where, node)
 
     @staticmethod
     def from_path(path: str,
@@ -673,7 +711,7 @@ class IpBlock:
 
     def alias_from_text(self, scrub: bool, txt: str, where: str) -> None:
         '''Load alias regblocks from an hjson description in txt'''
-        self.alias_from_raw(scrub, hjson.loads(txt, use_decimal=True), where)
+        self.alias_from_raw(scrub, _hjson_loads(txt, where), where)
 
     def alias_from_path(self, scrub: bool, path: str) -> None:
         '''Load alias regblocks from an hjson description in a file at path'''
@@ -726,6 +764,8 @@ class IpBlock:
 
         ret['scan_reset'] = self.scan_reset
         ret['scan_en'] = self.scan_en
+        if self.scan_partition != PART_PRIMARY:
+            ret['scan_partition'] = self.scan_partition
 
         return ret
 
