@@ -1,23 +1,10 @@
 # Reset Manager FPV requirements
 
-These requirements establish the expected behavior of the Earl Grey reset manager for formal verification.
-They describe how power-on, power manager and software requests control the reset trees and their leaves, together with shadow resets, consistency checks, reset indications, fatal alerts and scan mode.
-Each requirement states one testable behavior and identifies the checks planned to verify it.
+These requirements establish the expected behavior of the Earl Grey reset manager for formal verification. They describe the reset trees and their leaf outputs, software reset control, shadow resets, consistency checks, reset indications, fatal alerts and scan mode.
 
-The [Reset Manager FPV plan](README.md#how-the-plan-fits-together) explains the verification approach.
-Its testpoints group related requirements and define their checks.
-The [`rstmgr_env_fpv_requirements.hjson`](../../../data/rstmgr_env_fpv_requirements.hjson) file contains the same requirements in HJSON format for tools to read.
+The [FPV plan](README.md#how-the-plan-fits-together) defines the verification approach. Its testplan groups related requirements into testpoints and specifies the planned checks. The [HJSON requirements file](../../../data/rstmgr_env_fpv_requirements.hjson) contains the same statements and verification explanations for tools to read.
 
-An unmarked requirement has kind `spec`.
-The *RTL* mark identifies a requirement that the specification does not state; its behavior follows the implementation or remains subject to an open specification question.
-A partial mark, such as (*RTL*: the delay from the request to the assertion of the leaves), identifies only the unspecified detail.
-The check descriptions state what can be verified and which questions remain unresolved.
-
-Each group's Conditions state its scope and relevant countermeasures.
-Outside the scan-mode group, the requirements apply while scan mode is off.
-A delay counted in leaf clock edges assumes that clock runs.
-When assertion or release has no specified cycle count, the check requires it once the necessary clocks have run long enough, without imposing a fixed latency.
-Requirement identifiers remain stable; gaps or changes in their order have no behavioral meaning.
+Requirements based on the specification have kind `spec`. A *Specification gap* mark identifies a proposed rule that the specification does not state; the corresponding HJSON kind is `spec silent`. Related documents explain the context but do not establish that rule. An *Unspecified timing* mark identifies a missing latency definition within an otherwise specified requirement. The descriptions below explain which checks are planned and which await clarification.
 
 ## Requirements by stage
 
@@ -27,61 +14,62 @@ Requirement identifiers remain stable; gaps or changes in their order have no be
 | V2 | 35 |
 | V2S | 21 |
 
-The stages and priorities schedule the verification work.
-Each requirement is counted once, at the stage of its testpoint.
-[Sign-off criteria per stage](README.md#sign-off-criteria-per-stage) gives the criteria that close a stage.
-Within a stage, the priority 1 checks are scheduled first.
+Each requirement targets the stage of its testpoint. Within a stage, priority 1 checks are scheduled first. The [sign-off criteria](README.md#sign-off-criteria-per-stage) define when that stage can close.
 
-## Groups
+## Requirements by feature
 
-| Group | Requirements | `spec` | `RTL` | Testpoints | Security-relevant |
-|---|---|---|---|---|---|
-| [Reset topology](#reset-topology) | 2 | 2 | 0 | `module_cascade` | no |
-| [Leaf reset safeguards](#leaf-reset-safeguards) | 17 | 17 | 0 | `leaf_shadow`, `cnsty_fault`, `cnsty_no_false`, `error_alert`, `cnsty_fsm`, `rst_en` | yes |
-| [Reset trees](#reset-trees) | 51 | 48 | 3 | `por_assert`, `por_release`, `por_main`, `root_assert`, `root_release`, `root_report`, `leaf_assert`, `leaf_release`, `power_domains`, `leaf_sw_rst`, `sw_rst_lock`, `sw_rst_ctrl`, `sw_rst_blocks`, `reset_requests` | yes |
-| [Scan mode](#scan-mode) | 2 | 1 | 1 | `scan_mubi`, `scan_reset` | yes |
-| [Registers and bus](#registers-and-bus) | 2 | 2 | 0 | `error_alert` | yes |
-| **Total** | **74** | **70** | **4** | | |
+| Feature | Requirements | Testpoints |
+|---|---|---|
+| [Reset topology](#reset-topology) | 2 | `module_cascade` |
+| [Leaf reset safeguards](#leaf-reset-safeguards) | 17 | `leaf_shadow`, `cnsty_fault`, `cnsty_no_false`, `error_alert`, `cnsty_fsm`, `rst_en` |
+| [Reset trees](#reset-trees) | 51 | `por_assert`, `por_release`, `por_main`, `root_assert`, `root_release`, `root_report`, `leaf_assert`, `leaf_release`, `power_domains`, `leaf_sw_rst`, `sw_rst_lock`, `sw_rst_ctrl`, `sw_rst_blocks`, `reset_requests` |
+| [Scan mode](#scan-mode) | 2 | `scan_mubi`, `scan_reset` |
+| [Registers and bus](#registers-and-bus) | 2 | `error_alert` |
+| **Total** | **74** | |
 
-A group is security-relevant when a security property of the chip depends on its requirements.
+The security checks address reset consistency, shadow reset independence, software reset locks, scan control and fatal alert causes. Their scope and countermeasures are described with the affected requirements.
 
 ## Terms
 
 | Term | Meaning |
 |---|---|
 | Leaf reset, leaf output | One output of `resets` ([Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Leaf resets fed to the system.") for one leaf of the top's reset list in one of its power domains. The shadow leaves count as leaf resets. |
-| Leaf clock | The clock that the reset list gives the leaf ([`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)). A requirement that counts edges of a leaf clock after an event counts only the edges after that event; an edge at the same time as the event does not count. |
-| POR root | The root of `rst_por_n` ([POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)), `por_aon` in the reset list ([`resets.nodes por_aon` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)). Verification observes it at the AON bit of `por_aon` on `resets` ([`resets` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson): "the reset is output from rstmgr to top level struct"), the bit that [`module.pwrmgr.reset_connections` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson) give the power manager's `rst_slow_ni`. |
-| Life cycle root, system root | The root of `rst_lc_n` or of `rst_sys_n` ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) in one power domain; `lc_src` and `sys_src` in the reset list ([`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)). |
-| Root of a leaf | The root that the reset list names as the leaf's parent ([`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)), in the leaf's power domain. |
-| Power-on inputs | The two bits of `por_n` ([Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "There is one root reset signal for each core power domain."): the AON power-on input and the Main power-on input. Verification takes the AON bit to be the `aon_pok` of [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree). |
-| Power-on reset of a domain | A reset of one power domain: it is asserted while the POR root is asserted. For the Main domain, it is also asserted while the Main power-on input is 0 ([Clocking and Reset](../../design/README.md#clocking-and-reset): "When one of these power-okay signals drop, the corresponding domain in `top_earlgrey` is reset."). Every root of the domain is asserted while it is asserted ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology): "when a particular reset asserts, all downstream resets also assert."). No specification says when the Main power-on input releases its domain. Verification observes it at the domain's bit of `por_aon` on `resets`; [`module.pwrmgr.reset_connections` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson) give the Main bit to the power manager's `rst_main_ni`. |
+| Leaf clock | The clock assigned to the leaf by the top reset list ([top_earlgrey.hjson `resets.nodes`](../../../data/top_earlgrey.hjson)). A requirement that counts edges of a leaf clock after an event counts only the edges after that event; an edge at the same time as the event does not count. |
+| POR root | The root of `rst_por_n` ([POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)), `por_aon` in the reset list ([top_earlgrey.hjson `resets.nodes por_aon`](../../../data/top_earlgrey.hjson)). The observation point is the AON bit of `por_aon` on `resets` ([top_earlgrey.hjson `resets`](../../../data/top_earlgrey.hjson): "the reset is output from rstmgr to top level struct"), the bit that [top_earlgrey.hjson `module.pwrmgr.reset_connections`](../../../data/top_earlgrey.hjson) connects to the power manager's `rst_slow_ni`. |
+| Life cycle root, system root | The root of `rst_lc_n` or of `rst_sys_n` ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) in one power domain; `lc_src` and `sys_src` in the reset list ([top_earlgrey.hjson `resets.nodes`](../../../data/top_earlgrey.hjson)). |
+| Root of a leaf | The root that the reset list names as the leaf's parent ([top_earlgrey.hjson `resets.nodes`](../../../data/top_earlgrey.hjson)), in the leaf's power domain. |
+| Power-on inputs | The two bits of `por_n` ([Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "There is one root reset signal for each core power domain."): the AON power-on input and the Main power-on input. The AON bit is interpreted as the `aon_pok` of [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree). |
+| Power-on reset of a domain | A reset of one power domain: it is asserted while the POR root is asserted. For the Main domain, it is also asserted while the Main power-on input is 0 ([Clocking and Reset](../../design/README.md#clocking-and-reset): "When one of these power-okay signals drop, the corresponding domain in `top_earlgrey` is reset."). Every root of the domain is asserted while it is asserted ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology): "when a particular reset asserts, all downstream resets also assert."). No specification says when the Main power-on input releases its domain. The observation point is the domain's bit of `por_aon` on `resets`; [top_earlgrey.hjson `module.pwrmgr.reset_connections`](../../../data/top_earlgrey.hjson) connects the Main bit to the power manager's `rst_main_ni`. |
 | POR leaf, life cycle leaf, system leaf | A leaf reset whose root in the leaf table is POR, life cycle or system, and that has no software bit. The shadow leaves are life cycle leaves. |
-| Software leaf `i`, leaf under software control | The leaf reset that the leaf table gives software bit `i`, in its power domain. Its root is the life cycle root, but it is not a life cycle leaf. |
+| Software leaf `i`, leaf under software control | The leaf reset controlled by software bit `i`, in the power domain listed in the leaf table. Its root is the life cycle root; this document classifies it as a software leaf rather than a life cycle leaf. For example, bit 1 controls the Main-domain `spi_host0` leaf. |
 | Check timeout | The interval allowed between a leaf reset assertion and the corresponding root or software request assertion: "A timeout period corresponding to the maximum synchronization delay is used to cover both waits." ([Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)). No specification gives its value, unit or clock. |
-| Assertion without cause | An assertion of a leaf reset after the leaf, its root and its software request have all stayed released for longer than the check timeout, when its root and its software request then stay released for longer than the check timeout |
-| AON clock | `clk_aon_i` ([Hardware Interfaces](../../../ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), the always-on clock of 200 kHz, key `clk_freqs.aon` of the reset manager configuration of the top |
-| Life cycle request, system request | The power manager's request on `pwr` for the life cycle or system tree of one power domain ([Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Power manager can request for specific domains of the lc/sys reset tree to assert.") |
-| Software request of a leaf | Its bit of `SW_RST_CTRL_N` at 0 ([`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)) |
+| Assertion without cause | A leaf reset assertion preceded by more than the check timeout with the leaf, root and software request released, and followed by more than the check timeout with the root and software request still released. |
+| AON clock | `clk_aon_i` ([Hardware Interfaces](../../../ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), the always-on clock of 200 kHz, key `clk_freqs.aon` of the reset manager configuration of the top. |
+| Life cycle request, system request | The power manager's request on `pwr` for the life cycle or system tree of one power domain ([Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Power manager can request for specific domains of the lc/sys reset tree to assert."). |
+| Software request of a leaf | The reset request asserted when the leaf's bit of `SW_RST_CTRL_N` is 0 ([`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)). |
 | Shadowed leaf | A leaf that the reset list marks `shadowed: true`: `lc` and `lc_io_div4` (key `shadowed` of the reset manager configuration of the top). Each has a shadow leaf in each of its power domains. |
 | MuBi4True, MuBi4False | The values 6 and 9 of a 4-bit multibit boolean ([prim_mubi_pkg.sv](../../../../ip/prim/rtl/prim_mubi_pkg.sv)). They come from the shared primitive package that both ends of a port use; no specification gives them. |
-| The reset manager's own reset | `rst_ni`, the life cycle io_div4 leaf of the AON domain ([`module.rstmgr.reset_connections` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)) |
-| Scan mode on | `scanmode_i` is MuBi4True |
-| Scan select of a root | The select that chooses `scan_rst_ni` over a root after the scan mode decode; each root has one |
-| Reset request | A life cycle request or a system request of the power manager on `pwr` |
-| Software write | A write request on `tl` that is neither an illegal request nor a failed request, and whose `a_mask` sets every byte lane that its address and size make active. A write that a lock blocks is a software write. A requirement that names a software write makes no claim on other writes. |
+| The reset manager's own reset | `rst_ni`, the life cycle io_div4 leaf of the AON domain ([top_earlgrey.hjson `module.rstmgr.reset_connections`](../../../data/top_earlgrey.hjson)). |
+| Scan mode on | `scanmode_i` is MuBi4True. |
+| Scan select of a root | The control that selects `scan_rst_ni` instead of a root reset after scan-mode decoding. Each root has its own select. |
+| Reset request | A life cycle request or a system request of the power manager on `pwr`. |
+| Software write | A write request on `tl` that is neither an illegal request nor a failed request, and whose `a_mask` selects every byte lane made active by its address and size. Writes blocked by register locks still meet this definition. Requirements that name a software write do not apply to other writes. |
 | Alert event | One full handshake of an alert on its differential pair ([Differential Alert Signaling](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#differential-alert-signaling): "Alerts are encoded differentially and signaled using a full handshake"). A fatal alert repeats it until reset ([Alerts per Module](../../../../../doc/contributing/hw/comportability/README.md#alerts-per-module)). |
-| Illegal request, failed request | Defined in the Conditions of the group Registers and bus |
-| Leaf table | The Earl Grey leaf resets, with the root, clock, power domains and software control bit of each leaf. The table below defines the expected connections used by the checks. |
-| `NumSwResets` | The number of leaf resets under software control, which are the leaf resets that the reset list marks `sw: true`. The value on Earl Grey is 10 ([`param_list` NumSwResets in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)). |
+| Illegal request, failed request | A request with an illegal opcode, address, size, mask or write type, or a request with an incorrect integrity code, respectively. The Registers and bus section gives the full definitions. |
+| Leaf table | The Earl Grey leaf resets and their assigned roots, clocks, power domains and software control bits. The reset list and reset manager configuration define these connections ([top reset list](../../../data/top_earlgrey.hjson); [reset manager configuration](../../../ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)). |
+| `NumSwResets` | The number of software-controlled leaf resets, marked `sw: true` in the reset list. Earl Grey has 10 ([rstmgr.hjson `param_list` NumSwResets](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [top_earlgrey.hjson `resets.nodes`](../../../data/top_earlgrey.hjson)). |
 | `PorStretchCount` | The count of the power-on stretcher: the number of consecutive cycles of the AON clock for which the AON power-on input must stay 1 before the POR root releases. The value is 32 ([POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree): "The count by default is 32."). |
 | Filter stages | The stages of the filter that the AON power-on input passes through before the stretcher counts. The filter acts as a synchronizer, and its default is 3 stages ([POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree): "The filter acts as a synchronizer and is by default 3 stages."). The stretcher counts only while every stage is 1 ([POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)). |
-| `SecMaxSyncDelay` | The maximum synchronization delay for the checks of a parent and a child reset, counted in rising edges of a leaf clock ([`param_list` SecMaxSyncDelay in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)). The value is 2 ([Hardware Interfaces](../../../ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), and the top sets no other value. |
-| `IndicationDelay` | The number of rising edges of the leaf clock within which a reset-active indication becomes MuBi4False after its leaf releases. No document gives a value ([Integration Considerations](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations): "the skew between reset / clock state changes and the indication signals is bounded."). |
-| Hardware reset request | A reset request of the kind "HW reset Request" in the summary of reset requests, such as an `aon_timer` reset request or an `alert_handler` escalation request ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
-| Directed software system reset request | A reset request of the kind "Directed SW system reset request" in the summary of reset requests, which the register `RESET_REQ` raises ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
-| Non-debug-module reset request | A reset request of the kind "Ndm reset request" in the summary of reset requests, which `rv_dm` raises ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). The reset manager has no input from `rv_dm`: it sees the request only through the requests that the power manager raises on `pwr`. |
-| Low power entry | A deep sleep entry of the kind "SW low power entry" in the summary of reset requests, which a wait-for-interrupt instruction starts ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
+| `SecMaxSyncDelay` | The maximum synchronization delay used in parent/child reset checks, measured in rising edges of the leaf clock ([rstmgr.hjson `param_list` SecMaxSyncDelay](../../../ip_autogen/rstmgr/data/rstmgr.hjson)). The value is 2 ([Hardware Interfaces](../../../ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), and the top sets no other value. |
+| `IndicationDelay` | The number of rising edges of the leaf clock within which a reset-active indication becomes MuBi4False after its leaf releases. The specification does not define its value ([Integration Considerations](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations): "the skew between reset / clock state changes and the indication signals is bounded."). |
+| Hardware reset request | A hardware-originated reset request, listed as "HW reset Request" in the reset summary, such as an `aon_timer` reset request or an `alert_handler` escalation request ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
+| Directed software system reset request | A system reset requested through the `RESET_REQ` register, listed as "Directed SW system reset request" in the reset summary ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
+| Non-debug-module reset request | A request from `rv_dm`, listed as "Ndm reset request" in the reset summary ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). The reset manager has no input from `rv_dm`: it sees the request only through the requests that the power manager raises on `pwr`. |
+| Low power entry | Deep-sleep entry initiated by a wait-for-interrupt instruction, listed as "SW low power entry" in the reset summary ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). |
+| `SecCheck` | The parameter that enables reset consistency checks when 1 and disables them when 0. Its Earl Grey value is 1 ([SecCheck parameter](../../../ip_autogen/rstmgr/data/rstmgr.hjson)). |
+| Step | One tick of the proof's fast reference clock. Each design clock is a free input sampled at these ticks, so a step need not contain an edge of any design clock. |
+| Contract C1 | The software request changes only on a rising edge of `clk_i` or while the reset manager's own reset is asserted. The leaf software-reset proof assumes this rule; the top-level request-timing check must prove it. |
+| `ErrBound` | Eight rising edges of `clk_i`, chosen for the planned checks from an invalid state to its FSM error, from an error to its status bit, and from a newly set status bit to the first alert handshake when none is already in progress. This is a verification bound, not a specified design latency. |
 
 ### Leaf resets of Earl Grey
 
@@ -116,16 +104,13 @@ Each shadowed leaf also has a separate shadow leaf in each listed domain.
 
 ## Reset topology
 
-*Conditions*
+The topology requirements describe the reset-tree cascade ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)). The cascade from the POR tree is in the requirements of the POR reset tree.
 
-* The cascade of the trees ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)).
-  The cascade from the POR tree is in the requirements of the POR reset tree.
-* These requirements apply while scan mode is off.
-  A reset is asserted when its value is 0.
-* Two places of the specification disagree on the root of a software leaf.
-  The cascade list ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) gives a module reset two parents, the life cycle tree and the system tree.
-  The description of the module reset ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) and the reset list give a software leaf only the life cycle root.
-* The requirement on the system root follows [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology), so its check waits on whether a software leaf follows the system root as well as the life cycle root.
+These requirements apply while scan mode is off. A reset is asserted when its value is 0.
+
+The specification gives conflicting descriptions of the root of a software leaf. The cascade list ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) gives a module reset two parents, the life cycle tree and the system tree. The description of the module reset ([Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) and the reset list give a software leaf only the life cycle root.
+
+The requirement on the system root follows [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology), so its check waits on whether a software leaf follows the system root as well as the life cycle root.
 
 Testpoints: [`module_cascade`](../../../data/rstmgr_env_fpv_testplan.hjson#module_cascade) (V2, priority 2).
 
@@ -138,8 +123,7 @@ Every leaf under software control shall be asserted while the life cycle root of
 Sources: [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)
 
 Checked by: `module_cascade`: *software leaf follows life cycle root*.
-The check compares each software leaf with the life cycle root of its domain at any time, and requires the leaf asserted while the root is asserted, whatever software writes.
-A leaf that waits for an edge of its clock, or that software keeps released, fails.
+The check requires each software-controlled leaf to remain asserted whenever its domain's life cycle root is asserted, regardless of software writes or leaf clock edges. It detects both a delayed assertion and an incorrect software override of the root reset.
 
 <a id="req_top_02"></a>
 
@@ -150,28 +134,24 @@ Every leaf under software control shall be asserted while the system root of its
 Sources: [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)
 
 Checked by: `module_cascade`: *software leaf follows system root* (waits on a specification question).
-With the system root asserted alone, this requirement asks the software leaves to assert, and [`REQ_LEAF_04`](#req_leaf_04) forbids it, since the leaf table builds every software leaf on the life cycle root.
-This check waits until the specification settles whether a software leaf follows the system root, and the leaf part's _leaf parent equals leaf table root_ leaves a software leaf with the system root alone out until then.
-
+When only the system root is asserted, this requirement requires the software-controlled leaves to assert. The configured life cycle parent and `REQ_LEAF_04` prohibit assertion caused by the system root alone. Until the specification resolves that conflict, this check is deferred and _leaf parent equals leaf table root_ excludes this combination for software-controlled leaves.
 
 ## Leaf reset safeguards
 
-This group is security-relevant ([Groups](#groups)).
+The shadow reset requirements apply to the leaves marked as shadowed in the leaf table and verify countermeasure `LEAF.RST.SHADOW` ([`countermeasures` LEAF.RST.SHADOW in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
 
-*Conditions*
+These requirements apply while scan mode is off. A reset is asserted when its value is 0.
 
-* The shadowed leaves listed in the leaf table; countermeasure `LEAF.RST.SHADOW` ([`countermeasures` LEAF.RST.SHADOW in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
-* These requirements apply while scan mode is off.
-  A reset is asserted when its value is 0.
-* The reset consistency requirements apply while `SecCheck` is 1.
-  This condition does not apply to shadow resets or reset-active indications.
-* Delays counted in leaf clock edges assume that clock runs.
-  An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.
-* The consistency check of each leaf reset; countermeasure `LEAF.RST.BKGN_CHK` ([`countermeasures` LEAF.RST.BKGN_CHK in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
-* The state of each consistency check; countermeasure `LEAF.FSM.SPARSE` ([`countermeasures` LEAF.FSM.SPARSE in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
-* The reset-active indications for the alert handler.
-* The specification says that every leaf reset has a consistency check ([Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)).
-  The checks on the four leaf resets of `lc_io_div4` wait on whether a fault on one of them must raise the consistency error.
+The reset consistency requirements apply while `SecCheck` is 1. This condition does not apply to shadow resets or reset-active indications.
+A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.
+
+The per-leaf consistency checks implement countermeasure `LEAF.RST.BKGN_CHK` ([`countermeasures` LEAF.RST.BKGN_CHK in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
+
+Each consistency checker uses a sparse state encoding for countermeasure `LEAF.FSM.SPARSE` ([`countermeasures` LEAF.FSM.SPARSE in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
+
+The reset-active indications report each leaf reset to the alert handler.
+
+The specification says that every leaf reset has a consistency check ([Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)). The checks on the four leaf resets of `lc_io_div4` wait on whether a fault on one of them must raise the consistency error.
 
 ### Shadow resets
 
@@ -186,8 +166,7 @@ For every shadowed leaf, the reset manager shall drive a separate shadow leaf re
 Sources: [Shadow Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets); [`countermeasures` LEAF.RST.SHADOW in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)
 
 Checked by: `leaf_shadow`: *shadow leaf wired as shadowed leaf*, *shadow fault leaves shadowed leaf released*, *shadowed fault leaves shadow leaf released*.
-The wiring check ties each of the four shadow leaves to the life cycle root of its domain, the clock of its shadowed leaf and its own bit of `resets`.
-A shadow bit that copies the shadowed leaf's output passes it and fails _shadowed fault leaves shadow leaf released_.
+The wiring check compares each of the four shadow leaves with its expected life cycle root, leaf clock and output bit in `resets`. Wiring alone does not establish independence: a shadow output that copies its shadowed leaf can pass the wiring check, but must fail _shadowed fault leaves shadow leaf released_.
 
 <a id="req_shd_02a"></a>
 
@@ -198,9 +177,7 @@ An assertion of a shadow leaf reset that its root did not cause shall not assert
 Sources: [Shadow Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets); [`sec_cm_leaf_rst_shadow` in rstmgr_sec_cm_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)
 
 Checked by: `leaf_shadow`: *shadow fault leaves shadowed leaf released*.
-The proof frees the shadow leaf's output, so the leaf asserts while its root is released.
-The check requires the shadowed leaf to assert only with its root, so a shadowed leaf that follows that output fails it.
-A fault in logic that both leaves share is not covered: the fault location covered by the countermeasure remains an open question.
+The proof frees the shadow leaf output so it can assert while the root remains released. The shadowed leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.
 
 <a id="req_shd_02b"></a>
 
@@ -211,10 +188,7 @@ An assertion of a shadowed leaf reset that its root did not cause shall not asse
 Sources: [Shadow Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#shadow-resets)
 
 Checked by: `leaf_shadow`: *shadowed fault leaves shadow leaf released*.
-The proof frees the shadowed leaf's output, so the leaf asserts while its root is released.
-The check requires the shadow leaf to assert only with its root, so a shadow leaf that follows that output fails it.
-A fault in logic that both leaves share is not covered: the fault location covered by the countermeasure remains an open question.
-
+The proof frees the shadowed leaf output so it can assert while the root remains released. The shadow leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.
 
 ### Reset consistency checks
 
@@ -229,7 +203,7 @@ When a leaf reset asserts without cause, as the Terms define it, the reset manag
 Sources: [Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks); [`ERR_CODE.RESET_CONSISTENCY_ERR`](../../../ip_autogen/rstmgr/doc/registers.md#err_code)
 
 Checked by: `cnsty_fault`: *assertion without cause gives consistency error* (waits on a specification question), *consistency error sets consistency error bit*, *every leaf output has its check* (waits on a specification question), *life cycle div4 leaves checked* (waits on a specification question), *fault after software resets detected* (waits on a specification question).
-_Consistency error sets consistency error bit_ requires the bit after an error. _Assertion without cause gives consistency error_, _every leaf output has its check_, _life cycle div4 leaves checked_ and _fault after software resets detected_ wait on the value of the check timeout. _Life cycle div4 leaves checked_ also waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error, and _fault after software resets detected_ on whether a stored software request must stop counting as a cause.
+The error propagation check requires a consistency error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. The detection checks remain blocked by the unspecified check timeout. Checking the four life cycle io_div4 outputs also requires a decision on whether faults on those outputs must raise the error. Detection after software resets additionally depends on when a stored software request must cease to count as a cause.
 
 <a id="req_cns_02"></a>
 
@@ -240,8 +214,7 @@ The reset manager shall not set `ERR_CODE.RESET_CONSISTENCY_ERR` while every lea
 Sources: [Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)
 
 Checked by: `cnsty_no_false`: *no consistency error from held requests*, *no consistency error from free requests* (waits on a specification question), *no consistency error bit without error*, *no consistency error for following leaf*, *checks watch their own leaf's causes*, *software writes give no consistency error* (waits on a specification question), *no consistency error from long holds*.
-Without a software bit, the per-leaf check forbids an error in any root cycle and the bit needs an error (Follows from).
-With one, the result waits on how long software must hold a value of a software reset bit, and _no consistency error from long holds_ is weaker and closes nothing alone. whether software may raise a fatal alert after it has locked the alert test holds the free writes.
+For a leaf without a software reset bit, the per-leaf check requires no consistency error during a reset sequence, and the register check prevents the error bit from being set without an error. For a software-controlled leaf, verification depends on the permitted timing of software writes. Checks that constrain the request hold time do not establish the unrestricted requirement. The unrestricted-write check also awaits clarification of whether software may raise a fatal alert after locking the alert test.
 
 <a id="req_cns_03"></a>
 
@@ -252,9 +225,7 @@ While `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, the reset manager shall send the fa
 Sources: [`alert_list` fatal_cnsty_fault in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [`sec_cm_leaf_rst_bkgn_chk` in rstmgr_sec_cm_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)
 
 Checked by: `error_alert`: *consistency error bit sends its alert*, *consistency alert repeats within handshake pause* (waits on a specification question).
-The first check requires a handshake of `fatal_cnsty_fault` within `ErrBound` edges after the bit rises and a new one after each handshake ends.
-A sender that never starts, or stops after one event, fails it.
-The pause bound waits on a specification question.
+If `ERR_CODE.RESET_CONSISTENCY_ERR` rises with no handshake already in progress, the forward check requires a `fatal_cnsty_fault` handshake to start within `ErrBound` rising edges of `clk_i`. While the bit remains set, another handshake must start after each completed handshake, unless the reset manager's own reset asserts. Repetition assumes a running clock and a receiver that completes handshakes. A bound on the pause remains blocked by the undefined observation point for handshake completion.
 
 <a id="req_cns_04"></a>
 
@@ -265,8 +236,7 @@ Once `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, it shall stay 1 until the reset mana
 Sources: [Alert Hardware Implementation](../../../../../doc/contributing/hw/comportability/README.md#alert-hardware-implementation); [`ERR_CODE`](../../../ip_autogen/rstmgr/doc/registers.md#err_code)
 
 Checked by: `error_alert`: *consistency error bit is sticky*.
-The check compares the bit with 1 at every edge after it rose, until the reset manager's own reset asserts.
-A bit that a software write, or the end of the check's error, clears fails it.
+The check requires `ERR_CODE.RESET_CONSISTENCY_ERR` to remain 1 at every rising edge of `clk_i` until the reset manager's own reset asserts. Neither a software write nor deassertion of the originating consistency error may clear it.
 
 <a id="req_cns_05"></a>
 
@@ -277,8 +247,7 @@ When the state of a leaf reset's check takes a value that is not one of its vali
 Sources: [`countermeasures` LEAF.FSM.SPARSE in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [`ERR_CODE.FSM_ERR`](../../../ip_autogen/rstmgr/doc/registers.md#err_code); [`sec_cm_leaf_fsm_sparse` in rstmgr_sec_cm_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)
 
 Checked by: `cnsty_fsm`: *invalid check state gives FSM error* (waits on a specification question), *FSM error sets FSM error bit*.
-_Invalid check state gives FSM error_ frees the state and requires an FSM error after every value that is not a valid state, held for one edge or more, so a missed value fails it.
-It waits on which values are the valid states of a check. _FSM error sets FSM error bit_ requires that error to set the bit.
+The state-fault check frees the consistency checker's state and requires an FSM error for every invalid value held for at least one rising edge of `clk_i`. That check awaits the definition of the valid state encodings. The separate propagation check requires the FSM error to set `ERR_CODE.FSM_ERR`.
 
 <a id="req_cns_06"></a>
 
@@ -289,9 +258,7 @@ While `ERR_CODE.FSM_ERR` is 1, the reset manager shall send the fatal alert `fat
 Sources: [`alert_list` fatal_fault in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)
 
 Checked by: `error_alert`: *FSM error bit sends its alert*, *FSM alert repeats within handshake pause* (waits on a specification question).
-The first check requires a handshake of `fatal_fault` within `ErrBound` edges after the bit rises and a new one after each handshake ends.
-A sender that never starts, or stops after one event, fails it.
-The pause bound waits on a specification question.
+If `ERR_CODE.FSM_ERR` rises with no handshake already in progress, the forward check requires a `fatal_fault` handshake to start within `ErrBound` rising edges of `clk_i`. While the bit remains set, another handshake must start after each completed handshake, unless the reset manager's own reset asserts. Repetition assumes a running clock and a receiver that completes handshakes. A bound on the pause remains blocked by the undefined observation point for handshake completion.
 
 <a id="req_cns_07"></a>
 
@@ -302,8 +269,7 @@ Once `ERR_CODE.FSM_ERR` is 1, it shall stay 1 until the reset manager's own rese
 Sources: [Alert Hardware Implementation](../../../../../doc/contributing/hw/comportability/README.md#alert-hardware-implementation); [`ERR_CODE`](../../../ip_autogen/rstmgr/doc/registers.md#err_code)
 
 Checked by: `error_alert`: *FSM error bit is sticky*.
-The check compares the bit with 1 at every edge after it rose, until the reset manager's own reset asserts.
-A bit that a software write, or the end of the check's error, clears fails it.
+The check requires `ERR_CODE.FSM_ERR` to remain 1 at every rising edge of `clk_i` until the reset manager's own reset asserts. Neither a software write nor deassertion of the originating FSM error may clear it.
 
 <a id="req_cns_08"></a>
 
@@ -314,9 +280,7 @@ Once the reset manager sends a fatal alert because a bit of `ERR_CODE` is 1, it 
 Sources: [Alerts per Module](../../../../../doc/contributing/hw/comportability/README.md#alerts-per-module); [Alert Hardware Implementation](../../../../../doc/contributing/hw/comportability/README.md#alert-hardware-implementation)
 
 Checked by: `error_alert`: *consistency error bit is sticky*, *consistency alert repeats within handshake pause* (waits on a specification question), *FSM error bit is sticky*, *FSM alert repeats within handshake pause* (waits on a specification question), *consistency error bit sends its alert*, *FSM error bit sends its alert*.
-The stable checks keep each bit at 1 until the reset manager's own reset, and the forward checks require a new handshake after each one ends while the bit is 1.
-An alert that stops fails a forward check, and a bit that clears fails a stable check.
-The pause bound waits on a specification question.
+The retention checks require each error bit to remain set until the reset manager's own reset. While its bit remains set, the corresponding alert check requires another handshake after each completed handshake. The repeated-handshake checks assume a running `clk_i` and a receiver that completes each handshake. A bound on the pause between handshakes remains blocked by the undefined observation point for handshake completion.
 
 <a id="req_cns_09"></a>
 
@@ -327,8 +291,7 @@ The reset manager shall not set `ERR_CODE.FSM_ERR` while the state of every leaf
 Sources: [`ERR_CODE.FSM_ERR`](../../../ip_autogen/rstmgr/doc/registers.md#err_code); [`countermeasures` LEAF.FSM.SPARSE in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)
 
 Checked by: `cnsty_fsm`: *no FSM error from valid states* (waits on a specification question), *no FSM error without state fault*, *no FSM error bit without error*.
-_No FSM error without state fault_ forbids any FSM error with no state fault. _No FSM error from valid states_ allows an error only after an invalid value, with the state free, and it waits on which values are the valid states of a check. _No FSM error bit without error_ allows the bit only after an FSM error.
-An error for a valid state fails the checks on the state.
+With no injected state fault, _no FSM error without state fault_ requires no FSM error. A separate check allows an error only after an invalid state value when the state is free; that check awaits the definition of valid state encodings. The register check prevents `ERR_CODE.FSM_ERR` from being set without an FSM error.
 
 <a id="req_cns_10"></a>
 
@@ -339,8 +302,7 @@ When the root of a leaf reset asserts and the leaf reset stays released for long
 Sources: [Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks); [`ERR_CODE.RESET_CONSISTENCY_ERR`](../../../ip_autogen/rstmgr/doc/registers.md#err_code)
 
 Checked by: `cnsty_fault`: *unfollowed root gives consistency error* (waits on a specification question), *consistency error sets consistency error bit*, *every leaf output has its check* (waits on a specification question), *life cycle div4 leaves checked* (waits on a specification question).
-_Unfollowed root gives consistency error_ keeps the freed leaf released after its root asserts and requires the error, and _consistency error sets consistency error bit_ requires the bit. _Unfollowed root gives consistency error_, _every leaf output has its check_ and _life cycle div4 leaves checked_ wait on the value of the check timeout. _Life cycle div4 leaves checked_ also waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error.
-
+The fault-injection check holds a leaf output released after its root asserts and requires a consistency error. A separate check requires that error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. Detection and per-output connectivity checks await the check timeout. The four life cycle io_div4 outputs also require clarification of whether faults on them must raise the error.
 
 ### Reset indications for the alert handler
 
@@ -355,8 +317,7 @@ The reset-active indication of a leaf reset shall be MuBi4True in every cycle in
 Sources: [Reset Indications for Alert Handler](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)
 
 Checked by: `rst_en`: *indication equals MuBi4True while leaf asserted*, *leaf drives its own indication field*.
-The check compares the indication with MuBi4True in every step in which the leaf is asserted, the step of an assertion with no clock edge included.
-An indication that turns MuBi4True later than its leaf fails it.
+The indication must equal MuBi4True in every step in which its leaf is asserted, including an assertion without a clock edge. The wiring check confirms that the observed indication belongs to that leaf.
 
 <a id="req_ind_02a"></a>
 
@@ -367,9 +328,7 @@ After a leaf reset releases, its reset-active indication shall become MuBi4False
 Sources: [Reset Indications for Alert Handler](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler); [Integration Considerations](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations)
 
 Checked by: `rst_en`: *indication turns MuBi4False after leaf release* (waits on a specification question), *leaf drives its own indication field*.
-The check *indication turns MuBi4False after leaf release* counts the leaf clock edges after the release and requires MuBi4False after `IndicationDelay` of them, so an indication that stays MuBi4True fails it.
-It waits on the value of `IndicationDelay`.
-The wiring check only ties the indication to its leaf.
+The timing check counts rising leaf clock edges after release and requires the indication to become MuBi4False within `IndicationDelay` edges. It cannot be completed until the value of `IndicationDelay` is specified. The wiring check establishes which leaf drives the indication, but does not establish its release latency.
 
 <a id="req_ind_02b"></a>
 
@@ -380,8 +339,7 @@ While a leaf reset stays released, its reset-active indication shall stay MuBi4F
 Sources: [Reset Indications for Alert Handler](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler)
 
 Checked by: `rst_en`: *indication stays MuBi4False while leaf released*, *leaf drives its own indication field*.
-The check requires the indication to keep MuBi4False until the leaf asserts again.
-An indication that changes while the leaf stays released fails it.
+Once the indication becomes MuBi4False, the check requires it to remain MuBi4False until the leaf asserts again. A change to any other value while the leaf remains released violates the requirement.
 
 <a id="req_ind_03"></a>
 
@@ -392,28 +350,24 @@ The reset-active indication of a leaf reset shall be MuBi4True or MuBi4False in 
 Sources: [Reset Indications for Alert Handler](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-indications-for-alert-handler); [prim_mubi_pkg.sv](../../../../ip/prim/rtl/prim_mubi_pkg.sv)
 
 Checked by: `rst_en`: *indication is MuBi4True or MuBi4False*, *leaf drives its own indication field*.
-The check compares the indication with the two values in every step, before the bound of `IndicationDelay` too.
-An indication that passes through another value while it changes fails it.
-
+The check requires a valid MuBi4True or MuBi4False value in every step, including the interval before `IndicationDelay` expires. An intermediate invalid encoding violates the requirement even if the indication later reaches the correct value.
 
 ## Reset trees
 
-This group is security-relevant ([Groups](#groups)).
+The reset-tree requirements apply to both power-on inputs and every leaf reset.
 
-*Conditions*
+These requirements apply while scan mode is off, for each leaf and power domain listed in the leaf table. A reset is asserted when its value is 0.
+A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.
 
-* The two power-on inputs and every leaf reset.
-* These requirements apply while scan mode is off, for each leaf and power domain listed in the leaf table.
-  A reset is asserted when its value is 0.
-* Clock-counted delays assume the leaf clock runs.
-  An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.
-* The software reset index `i` ranges from 0 to `NumSwResets` - 1.
-* Two places of the specification disagree on which tree a non-debug-module reset request asserts outside the states PROD and PROD_END.
-  The table of reset requests ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)) gives the life cycle tree, and the note below it ([Reset Information](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-information)) gives the system tree.
-* The requirements on a non-debug-module reset request follow [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary), so their checks wait on which tree such a request asserts.
-* Two places of the specification disagree on which blocks software can reset.
-  [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets) and [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology) name `spi_device`, `usbdev`, `spi_host` and `i2c`, and the reset list also marks `i3c0` and `i3c1` ([`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)).
-* The requirements follow the reset list, because the specification says that the system decides how many leaf resets there are ([Output Leaf Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)).
+The software reset index `i` ranges from 0 to `NumSwResets` - 1.
+
+The specification gives conflicting descriptions of which tree a non-debug-module reset request asserts outside the states PROD and PROD_END. The table of reset requests ([Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)) gives the life cycle tree, and the note below it ([Reset Information](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-information)) gives the system tree.
+
+The requirements on a non-debug-module reset request follow [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary), so their checks wait on which tree such a request asserts.
+
+The specification gives conflicting descriptions of which blocks software can reset. [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets) and [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology) name `spi_device`, `usbdev`, `spi_host` and `i2c`, and the reset list also marks `i3c0` and `i3c1` ([`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson)).
+
+The requirements follow the reset list, because the specification says that the system decides how many leaf resets there are ([Output Leaf Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)).
 
 ### POR reset tree
 
@@ -428,8 +382,7 @@ While the AON power-on input is 0, every leaf reset in every power domain shall 
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree); [Clocking and Reset](../../design/README.md#clocking-and-reset)
 
 Checked by: `por_assert`: *AON input 0 asserts POR root*; `por_main`: *Main power-on reset follows POR root*; `root_assert`: *power-on reset asserts both roots*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The checks require the POR root, the power-on reset of the Main domain and both roots of each domain to be asserted while the AON input is 0, with no clock edge.
-Each leaf is asserted while its root is, so a design that waits for a clock edge or leaves one root released fails.
+The checks require the POR root, the Main domain's power-on reset and both roots in each domain to be asserted whenever the AON power-on input is 0, without waiting for a clock edge. The leaf checks then require each leaf to be asserted with its root. Together, these checks detect an omitted reset or a clock-dependent assertion anywhere along the reset path.
 
 <a id="req_por_02"></a>
 
@@ -440,9 +393,7 @@ No leaf reset shall release before the AON power-on input has been 1 for `PorStr
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree); [`reset_stretcher` in rstmgr_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_testplan.hjson)
 
 Checked by: `por_release`: *POR root holds for stretch count*, *POR release counts the filter stages* (waits on a specification question); `por_main`: *Main power-on reset follows POR root*; `root_assert`: *power-on reset asserts both roots*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check fails a POR root released before `PorStretchCount` AON clock edges have passed since the last 0.
-Each leaf is asserted while its root is.
-The bound with the filter stages waits on whether the earliest release of the POR root counts the filter stages.
+The stretch check prohibits POR root release before `PorStretchCount` consecutive AON clock edges have elapsed since the input last returned to 1. Downstream roots and leaves must remain asserted while their parents are asserted. Whether the earliest release must also include the filter stages remains a specification question.
 
 <a id="req_por_03a"></a>
 
@@ -453,9 +404,7 @@ A 0 of any length on the AON power-on input, at any time, shall assert every lea
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree); [Clocking and Reset](../../design/README.md#clocking-and-reset)
 
 Checked by: `por_assert`: *AON input 0 asserts POR root*, *POR leaves assert despite stuck select* (waits on a specification question); `por_main`: *Main power-on reset follows POR root*; `root_assert`: *power-on reset asserts both roots*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The checks hold at every moment, so a 0 shorter than one AON clock period asserts every root again.
-A design that filters out a short 0 fails.
-A fault on the scan select waits on whether a stuck scan select of a root is within the scan countermeasure.
+The checks require every root to reassert even when the AON input is 0 for less than one AON clock period. Filtering out that interval would violate the requirement. Fault injection at a root's scan select remains blocked by the question of whether the scan countermeasure covers a stuck select.
 
 <a id="req_por_03b"></a>
 
@@ -466,8 +415,7 @@ After a 0 of any length on the AON power-on input, no leaf reset shall release b
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)
 
 Checked by: `por_release`: *POR root holds for stretch count*, *POR release counts the filter stages* (waits on a specification question); `por_main`: *Main power-on reset follows POR root*; `root_assert`: *power-on reset asserts both roots*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-A 0 of any length, also one between two AON clock edges, sets the count back to 0, so a design that counts through a short 0 releases early and fails.
-The bound with the filter stages waits until the specification settles whether the earliest release of the POR root counts the filter stages.
+The stretch interval restarts after every interval with the AON input at 0, including one entirely between AON clock edges. A design that continues counting through that interval could release early and fail the check. Whether the release bound must also include the filter stages remains unspecified.
 
 <a id="req_por_04"></a>
 
@@ -478,9 +426,7 @@ Once the AON power-on input stays 1, the POR leaves shall release.
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)
 
 Checked by: `por_release`: *POR root eventually releases*; `leaf_release`: *leaf releases within the sync delay*; `leaf_assert`: *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check requires the POR root to release while the input stays 1 and the AON clock runs.
-A POR leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after the POR root.
-A POR root that stays asserted forever fails.
+With the AON input held at 1 and the AON clock running, the POR root must eventually release. Each POR leaf has no software reset request, so it must then release within `SecMaxSyncDelay` rising edges of its own clock. The root and leaf checks together exclude a reset that remains asserted indefinitely under these conditions.
 
 <a id="req_por_05"></a>
 
@@ -491,22 +437,19 @@ While the Main power-on input is 0, every leaf reset of the Main domain shall be
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals); [Clocking and Reset](../../design/README.md#clocking-and-reset)
 
 Checked by: `por_main`: *Main input 0 asserts power-on reset*; `root_assert`: *power-on reset asserts both roots*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The checks require the power-on reset of the Main domain, and with it both roots of the Main domain, to be asserted at any time the Main input is 0.
-Every leaf of the Main domain has one of these roots and is asserted while it is asserted.
+Whenever the Main power-on input is 0, the checks require the Main domain's power-on reset and both of its roots to be asserted. Every Main-domain leaf has one of those roots and must remain asserted with it.
 
 <a id="req_por_06"></a>
 
 **REQ_POR_06**
 
-Once the Main power-on input stays 1 and the POR leaves have released, the Main power-on input shall no longer hold any leaf reset of the Main domain asserted. (*RTL*)
+Once the Main power-on input stays 1 and the POR leaves have released, the Main power-on input shall no longer hold any leaf reset of the Main domain asserted. (*Specification gap*)
 
-Sources: RTL.
-No specification states this rule.
+Basis: proposed behavior; the specification does not state this rule.
 Related documentation: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)
 
 Checked by: `por_main`: *Main power-on reset eventually releases*, *Main power-on reset releases after input* (waits on a specification question).
-With the Main input 1 throughout, the first check requires the power-on reset of the Main domain to release after the POR root, so a domain held forever fails.
-The second check waits until the specification settles when the Main power-on input releases its domain.
+When the Main input remains 1 throughout the run, the first check requires the Main domain's power-on reset to release after the POR root. This excludes a domain that remains in reset indefinitely. The separate case in which the Main input returns from 0 to 1 awaits a specified release rule.
 
 <a id="req_por_07"></a>
 
@@ -517,9 +460,7 @@ A POR leaf shall not assert while the AON power-on input stays 1.
 Sources: [POR Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree); [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)
 
 Checked by: `por_assert`: *only AON input asserts POR root*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The check fails a POR root that goes from released to asserted while the AON input is 1.
-A POR leaf has no software request and asserts only with its root, so a POR leaf that asserts on the Main input or on a request fails.
-
+The root check prohibits a released POR root from asserting while the AON input remains 1. POR leaves have no software requests and can assert only with their root. These checks therefore exclude a POR leaf reset caused by the Main power-on input or a power-manager request.
 
 ### Life cycle reset tree
 
@@ -529,15 +470,13 @@ Testpoints: [`root_assert`](../../../data/rstmgr_env_fpv_testplan.hjson#root_ass
 
 **REQ_LC_01a**
 
-Once the power manager raises the life cycle request of a power domain, every life cycle leaf of that domain shall assert. (*RTL*: the delay from the request to the assertion of the leaves)
+Once the power manager raises the life cycle request of a power domain, every life cycle leaf of that domain shall assert. (*Unspecified timing*: the delay from the request to the assertion of the leaves)
 
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals); [Life Cycle Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree).
 No specification states the delay from the request to the assertion of the leaves.
 
 Checked by: `root_assert`: *life cycle request asserts its root*, *requested leaves assert despite stuck select* (waits on a specification question); `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question).
-The first check requires the life cycle root of the domain to assert while the request stays raised and the io_div4 clock inputs run.
-Each life cycle leaf of the domain is asserted while that root is, so a design that ignores the request, or answers it in the other domain, fails.
-The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.
+With the domain's life cycle request held asserted and the io_div4 clock inputs running, the root check requires its life cycle root to assert. Each life cycle leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.
 
 <a id="req_lc_01b"></a>
 
@@ -548,8 +487,7 @@ While the power manager keeps the life cycle request of a power domain raised, e
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)
 
 Checked by: `root_assert`: *life cycle root holds while requested*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check fails a life cycle root that releases while the request of its domain is still raised.
-Each life cycle leaf of the domain is asserted while that root is, so it stays asserted too.
+Once asserted, the life cycle root must remain asserted while its domain's request remains raised. Each life cycle leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.
 
 <a id="req_lc_02"></a>
 
@@ -560,9 +498,7 @@ A life cycle leaf of a power domain shall not assert while the power-on reset of
 Sources: [Life Cycle Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree)
 
 Checked by: `root_assert`: *unrequested life cycle root stays released*, *root upset asserts no leaf* (waits on a specification question); `por_main`: *only inputs assert Main power-on reset*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first checks fail a life cycle root that asserts while the power-on reset of its domain is released and no life cycle request of its domain was raised since the root last released.
-A life cycle leaf asserts only with its root.
-The check under an upset of a root waits until the specification settles whether a fault on a root is within what the consistency checks guard against.
+The root check prohibits life cycle-root assertion while the domain's power-on reset is released and no life cycle request has occurred since the root last released. Each life cycle leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.
 
 <a id="req_lc_03"></a>
 
@@ -573,23 +509,19 @@ When the power manager clears the life cycle request of a power domain and keeps
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals); [Fast Clock Domain FSM](../../../ip_autogen/pwrmgr/doc/theory_of_operation.md#fast-clock-domain-fsm)
 
 Checked by: `root_release`: *life cycle root eventually releases*; `leaf_release`: *leaf releases within the sync delay*; `leaf_assert`: *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check requires the life cycle root to release while the request stays cleared, the power-on reset stays released and the io_div4 clock inputs run.
-A life cycle leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after its root.
+With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the life cycle root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.
 
 <a id="req_lc_04"></a>
 
 **REQ_LC_04**
 
-The reset manager shall report to the power manager on `pwr`, for each power domain, whether the life cycle root of that domain is asserted. (*RTL*)
+The reset manager shall report to the power manager on `pwr`, for each power domain, whether the life cycle root of that domain is asserted. (*Specification gap*)
 
-Sources: RTL.
-No specification states this rule.
+Basis: proposed behavior; the specification does not state this rule.
 Related documentation: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals); [Fast Clock Domain FSM](../../../ip_autogen/pwrmgr/doc/theory_of_operation.md#fast-clock-domain-fsm)
 
 Checked by: `root_report`: *life cycle root is reported* (waits on a specification question).
-No specification gives the content of the report, so the check waits until the specification settles what the reset manager reports to the power manager.
-The check then compares the report of each domain with its life cycle root.
-
+The report format and meaning are unspecified, so this check remains deferred. Once the specification defines them, the check will compare each domain's report with its life cycle root. The requirement records the proposed relationship, not behavior established from RTL.
 
 ### System reset tree
 
@@ -599,15 +531,13 @@ Testpoints: [`root_assert`](../../../data/rstmgr_env_fpv_testplan.hjson#root_ass
 
 **REQ_SYS_01a**
 
-Once the power manager raises the system request of a power domain, every system leaf of that domain shall assert. (*RTL*: the delay from the request to the assertion of the leaves)
+Once the power manager raises the system request of a power domain, every system leaf of that domain shall assert. (*Unspecified timing*: the delay from the request to the assertion of the leaves)
 
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals).
 No specification states the delay from the request to the assertion of the leaves.
 
 Checked by: `root_assert`: *system request asserts system root*, *requested leaves assert despite stuck select* (waits on a specification question); `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *system root is reported* (waits on a specification question).
-The first check requires the system root of the domain to assert while the request stays raised and the io_div4 clock inputs run.
-Each system leaf of the domain is asserted while that root is.
-The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.
+With the domain's system request held asserted and the io_div4 clock inputs running, the root check requires its system root to assert. Each system leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.
 
 <a id="req_sys_01b"></a>
 
@@ -618,8 +548,7 @@ While the power manager keeps the system request of a power domain raised, every
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)
 
 Checked by: `root_assert`: *system root holds while requested*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check fails a system root that releases while the request of its domain is still raised.
-Each system leaf of the domain is asserted while that root is.
+Once asserted, the system root must remain asserted while its domain's request remains raised. Each system leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.
 
 <a id="req_sys_02"></a>
 
@@ -630,9 +559,7 @@ A system leaf of a power domain shall not assert while the power-on reset of tha
 Sources: [Reset Topology](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology); [System Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree); [Life Cycle Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#life-cycle-reset-tree)
 
 Checked by: `root_assert`: *unrequested system root stays released*, *root upset asserts no leaf* (waits on a specification question); `por_main`: *only inputs assert Main power-on reset*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first checks fail a system root that asserts while the power-on reset of its domain is released and no system request of its domain was raised since the root last released.
-A system leaf asserts only with its root.
-The check under an upset of a root waits until the specification settles whether a fault on a root is within what the consistency checks guard against.
+The root check prohibits system-root assertion while the domain's power-on reset is released and no system request has occurred since the root last released. Each system leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.
 
 <a id="req_sys_03"></a>
 
@@ -643,23 +570,19 @@ When the power manager clears the system request of a power domain and keeps it 
 Sources: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)
 
 Checked by: `root_release`: *system root eventually releases*; `leaf_release`: *leaf releases within the sync delay*; `leaf_assert`: *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The first check requires the system root to release while the request stays cleared, the power-on reset stays released and the io_div4 clock inputs run.
-A system leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after its root.
+With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the system root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.
 
 <a id="req_sys_04"></a>
 
 **REQ_SYS_04**
 
-The reset manager shall report to the power manager on `pwr`, for each power domain, whether the system root of that domain is asserted. (*RTL*)
+The reset manager shall report to the power manager on `pwr`, for each power domain, whether the system root of that domain is asserted. (*Specification gap*)
 
-Sources: RTL.
-No specification states this rule.
+Basis: proposed behavior; the specification does not state this rule.
 Related documentation: [Inter-Module Signals](../../../ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)
 
 Checked by: `root_report`: *system root is reported* (waits on a specification question).
-No specification gives the content of the report, so the check waits until the specification settles what the reset manager reports to the power manager.
-The check then compares the report of each domain with its system root.
-
+The report format and meaning are unspecified, so this check remains deferred. Once the specification defines them, the check will compare each domain's report with its system root. The requirement records the proposed relationship, not behavior established from RTL.
 
 ### Output leaf resets
 
@@ -674,8 +597,7 @@ A leaf reset shall be asserted while its root is asserted in the leaf's power do
 Sources: [Output Leaf Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets); [Details and rationale for asynchronous active low reset strategy](../../../../../doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)
 
 Checked by: `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `leaf_shadow`: *shadow leaf wired as shadowed leaf*.
-The first check compares the leaf with its parent input in every step, also with no clock edge, so a leaf that waits for a clock edge fails it.
-The wiring checks make the parent input the root of the leaf table and the leaf its own bit of `resets`, for the shadow leaves too.
+The leaf check requires the output to be asserted whenever its parent input is asserted, including steps without a leaf clock edge. Wiring checks compare the parent input with the configured root and the leaf output with its assigned bit of `resets`. The same checks apply to shadow leaves.
 
 <a id="req_leaf_02"></a>
 
@@ -686,9 +608,7 @@ A leaf reset shall release no earlier than the first rising edge of its leaf clo
 Sources: [Details and rationale for asynchronous active low reset strategy](../../../../../doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)
 
 Checked by: `leaf_release`: *leaf release waits for clock edge*, *leaf clock equals leaf table clock*; `leaf_assert`: *leaf parent equals leaf table root*, *leaf drives its own output bit*; `leaf_shadow`: *shadow leaf wired as shadowed leaf*.
-The check allows a release only in a step in which the leaf clock rises, after the step of the root release.
-A leaf that releases with its root, or with no edge of its clock, fails it.
-The wiring checks make that clock the leaf clock of the table.
+The release check permits deassertion only on a rising leaf clock edge after the step in which the root releases. It rejects both simultaneous root and leaf release and release without a leaf clock edge. Wiring checks confirm that the observed clock is the configured leaf clock.
 
 <a id="req_leaf_03"></a>
 
@@ -699,8 +619,7 @@ A leaf reset shall release within `SecMaxSyncDelay` rising edges of its leaf clo
 Sources: [Output Leaf Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets); [Hardware Interfaces](../../../ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)
 
 Checked by: `leaf_release`: *leaf releases within the sync delay*, *leaf clock equals leaf table clock*; `leaf_assert`: *leaf parent equals leaf table root*, *leaf drives its own output bit*; `leaf_shadow`: *shadow leaf wired as shadowed leaf*.
-The check counts the rising edges of the leaf clock after the root and the software request have both released.
-It requires the leaf released after `SecMaxSyncDelay` of them, so a leaf that stays asserted longer fails it.
+The check counts rising leaf clock edges after the root and software request have both released. The leaf must be released by the end of `SecMaxSyncDelay` edges; remaining asserted beyond that bound violates the requirement.
 
 <a id="req_leaf_04"></a>
 
@@ -711,9 +630,7 @@ A leaf reset shall not assert while its root stays released and its software req
 Sources: [Reset Consistency Checks](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)
 
 Checked by: `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `leaf_shadow`: *shadow leaf wired as shadowed leaf*.
-The check lets the leaf assert only with its parent input asserted or a recent software request, so a leaf that asserts with neither cause fails it.
-The wiring check excludes a software leaf with the system root alone, which waits on whether a software leaf follows the system root.
-
+The leaf may assert only while its parent input is asserted or a software request is recent. A recent request is asserted now, or has been released for fewer than `SecMaxSyncDelay` rising leaf clock edges. The wiring check excludes software-controlled leaves when only the system root is asserted, pending resolution of whether that root must reset them.
 
 ### Power domains and reset trees
 
@@ -723,15 +640,13 @@ Testpoints: [`power_domains`](../../../data/rstmgr_env_fpv_testplan.hjson#power_
 
 **REQ_PD_01**
 
-While the power manager raises both the life cycle and the system requests of the Main domain, every leaf reset of the Main domain shall be asserted, the leaves under software control included. (*RTL*: the delay from the requests to the assertion of the leaves)
+While the power manager raises both the life cycle and the system requests of the Main domain, every leaf reset of the Main domain shall be asserted, the leaves under software control included. (*Unspecified timing*: the delay from the requests to the assertion of the leaves)
 
 Sources: [Power Domains and Reset Trees](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#power-domains-and-reset-trees).
 No specification states the delay from the requests to the assertion of the leaves.
 
 Checked by: `root_assert`: *life cycle request asserts its root*, *life cycle root holds while requested*, *system request asserts system root*, *system root holds while requested*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-Every leaf of the Main domain is a life cycle, system or software leaf.
-The checks require both roots of Main to assert and stay asserted while their requests stay raised.
-Each software leaf is asserted while its life cycle root is, and every other leaf while its root is.
+Every Main-domain leaf is a life cycle, system or software-controlled leaf. The root checks require both Main roots to assert and remain asserted while their requests remain raised. Each software-controlled leaf must be asserted with its life cycle root, and each other leaf with its configured root.
 
 <a id="req_pd_02"></a>
 
@@ -743,9 +658,7 @@ A reset of the Main domain alone is the Main power-on input at 0, or requests on
 Sources: [Power Domains and Reset Trees](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#power-domains-and-reset-trees); [Clocking and Reset](../../design/README.md#clocking-and-reset)
 
 Checked by: `por_assert`: *only AON input asserts POR root*; `root_assert`: *unrequested life cycle root stays released*, *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-A leaf of the AON domain has the POR root or an AON root, no software request, and asserts only with its root.
-The checks fail the POR root if it asserts while the AON input is 1, and an AON root if it asserts on the Main power-on input or on a request for the Main domain.
-
+Every AON-domain leaf has either the POR root or an AON-domain root, has no software request, and can assert only with its root. The root checks exclude POR assertion while the AON input remains 1 and AON root assertion caused solely by the Main power-on input or a request for the Main domain.
 
 ### Software controlled resets
 
@@ -760,9 +673,7 @@ Once bit `i` of `SW_RST_CTRL_N` has been 0 for `SecMaxSyncDelay` rising edges of
 Sources: [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n); [`sw_rst` in rstmgr_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_testplan.hjson)
 
 Checked by: `leaf_sw_rst`: *software request asserts its leaf*, *software bit drives only its leaf*, *request changes only on register clock*; `leaf_release`: *leaf clock equals leaf table clock*; `leaf_assert`: *leaf drives its own output bit*.
-The check requires the leaf asserted once the request has stayed asserted for `SecMaxSyncDelay` leaf clock edges, so a leaf that ignores or delays its request fails it.
-Wiring checks make the request bit `i` at 0 and the clock the leaf clock.
-The leaf run assumes contract C1.
+The leaf check requires assertion once the software request has remained asserted for `SecMaxSyncDelay` rising leaf clock edges. Wiring checks confirm the request's connection to bit `i` of `SW_RST_CTRL_N` and the configured leaf clock. The leaf proof assumes the software-request timing contract C1, which the top-level _request changes only on register clock_ check must prove.
 
 <a id="req_sw_01b"></a>
 
@@ -773,9 +684,7 @@ Once software leaf `i` is asserted while bit `i` of `SW_RST_CTRL_N` is 0, it sha
 Sources: [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)
 
 Checked by: `leaf_sw_rst`: *leaf held while software request holds*, *software bit drives only its leaf*, *request changes only on register clock*.
-The check requires a leaf that is asserted while its request is asserted to stay asserted until the request releases.
-A leaf that releases while the bit is still 0 fails it.
-The leaf run assumes contract C1, which _request changes only on register clock_ proves.
+Once both the leaf and its software request are asserted, the leaf must remain asserted until the request releases. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.
 
 <a id="req_sw_02"></a>
 
@@ -786,9 +695,7 @@ When bit `i` of `SW_RST_CTRL_N` returns to 1 while the root of software leaf `i`
 Sources: [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)
 
 Checked by: `leaf_sw_rst`: *software leaf releases within sync delay*, *software bit drives only its leaf*, *request changes only on register clock*; `leaf_release`: *leaf clock equals leaf table clock*; `leaf_assert`: *leaf parent equals leaf table root*.
-The check counts leaf clock edges after the request releases, with the root released, and requires the leaf released after `SecMaxSyncDelay` of them.
-A leaf asserted longer fails it.
-The leaf run assumes contract C1, which _request changes only on register clock_ proves.
+With the root released, the check counts rising leaf clock edges after the software request releases. The leaf must release within `SecMaxSyncDelay` edges. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.
 
 <a id="req_sw_03"></a>
 
@@ -799,8 +706,7 @@ Bit `i` of `SW_RST_CTRL_N` shall assert no leaf reset other than software leaf `
 Sources: [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n); [`sw_rst_cg` in rstmgr_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_testplan.hjson)
 
 Checked by: `leaf_sw_rst`: *software bit drives only its leaf*; `leaf_assert`: *leaf assertion needs root or request*.
-The wiring check gives bit `i` to one leaf only, and the leaf check lets a leaf assert only with its own root or its own request.
-A bit that also asserts another leaf fails one of the two.
+The wiring check requires bit `i` to control only its assigned leaf, and the leaf check allows assertion only from that leaf's own root or software request. An unintended reset of another leaf violates at least one of these checks.
 
 <a id="req_sw_04a"></a>
 
@@ -811,8 +717,7 @@ The leaves under software control shall be the `NumSwResets` leaves that the res
 Sources: [`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson); [`param_list` NumSwResets in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: `leaf_sw_rst`: *software bit drives only its leaf*.
-The check compares the software request of every leaf with the leaf table: the ten marked leaves take a bit, and every other leaf takes none.
-A design that gives a bit to another leaf, or none to a marked leaf, fails it.
+The wiring check compares every leaf's software-request connection with the leaf table. Each of the ten software-controlled leaves must receive its assigned bit; all other leaves must have no software request. A missing or unexpected connection violates the check.
 
 <a id="req_sw_04b"></a>
 
@@ -823,8 +728,7 @@ Bit `i` of `SW_RST_CTRL_N` shall control the `i`-th leaf that the reset list mar
 Sources: [`resets.nodes` in top_earlgrey.hjson](../../../data/top_earlgrey.hjson); [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n)
 
 Checked by: `leaf_sw_rst`: *software bit drives only its leaf*.
-The check ties bit `i` to the `i`-th marked leaf in the order of the leaf table.
-Two bits that are swapped fail it.
+The wiring check compares the connection of bit `i` with the `i`-th software-controlled leaf in reset-list order. Swapping two software reset bits therefore violates the check.
 
 <a id="req_sw_05"></a>
 
@@ -835,9 +739,7 @@ A software write to bit `i` of `SW_RST_CTRL_N` shall leave the bit unchanged whi
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)
 
 Checked by: `sw_rst_lock`: *locked software bit keeps its value*, *locked bit keeps value after upset* (waits on a specification question).
-The check compares the held bit before and after each write while its lock bit is 0.
-A locked bit that takes the write fails it.
-The check under an upset waits until the specification settles whether a lock bit must resist one upset.
+While a lock bit is 0, the corresponding control bit must retain its value across every software write. A separate fault-injection check awaits clarification of whether the lock must resist a single upset.
 
 <a id="req_sw_06"></a>
 
@@ -848,8 +750,7 @@ A software write to bit `i` of `SW_RST_CTRL_N` shall set the bit to the written 
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen)
 
 Checked by: `sw_rst_ctrl`: *unlocked software bit takes written value*.
-The check compares the held bit with the bit that the testbench's copy of the write carries.
-A bit that keeps its old value, or takes another bit of the write, fails it.
+The check compares the stored control bit with the corresponding write-data bit recorded by the testbench. An unlocked bit that retains its old value or captures a different bit violates the check.
 
 <a id="req_sw_07a"></a>
 
@@ -860,8 +761,7 @@ A software write of 0 to bit `i` of `SW_RST_REGWEN` shall clear the bit.
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)
 
 Checked by: `sw_rst_lock`: *write of 0 clears lock bit*.
-The check requires the lock bit to be 0 after each write that carries 0 in it.
-A lock that software cannot close fails it.
+After a software write with 0 in the selected position, the corresponding lock bit must be 0. This checks that software can disable further writes to the control bit.
 
 <a id="req_sw_07b"></a>
 
@@ -872,8 +772,7 @@ A software write of 1 to bit `i` of `SW_RST_REGWEN` shall leave the bit unchange
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)
 
 Checked by: `sw_rst_lock`: *lock bit changes only by clearing*.
-The check allows the lock bit to change only on a write of 0 to it.
-A write of 1 that reopens a closed lock fails it.
+A software write of 1 must leave the lock bit unchanged. In particular, it must not set a cleared lock bit and re-enable writes to the control bit.
 
 <a id="req_sw_08"></a>
 
@@ -884,8 +783,7 @@ Bit `i` of `SW_RST_REGWEN` shall lock no bit of `SW_RST_CTRL_N` other than bit `
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n); [Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)
 
 Checked by: `sw_rst_ctrl`: *unlocked software bit takes written value*.
-The check holds for bit `i` whatever the other lock bits hold.
-A lock bit that also locks another bit of `SW_RST_CTRL_N` makes that bit refuse a write and fails it.
+The write check for bit `i` applies regardless of the values of the other lock bits. If clearing another lock bit incorrectly prevents this write, the control bit will differ from the expected write value.
 
 <a id="req_sw_09"></a>
 
@@ -896,8 +794,7 @@ After the reset manager's own reset, every bit of `SW_RST_CTRL_N` shall be 1.
 Sources: [`SW_RST_CTRL_N.VAL`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n); [Register Reinitialization](../../../../../util/reggen/README.md#register-reinitialization)
 
 Checked by: `sw_rst_ctrl`: *software bit equals 1 after reset*.
-The check compares each bit with 1 in the first step after the reset.
-A bit that resets to 0 holds its leaf in reset and fails it.
+The check compares every control bit with 1 in the first step after the reset manager's own reset. A bit that instead resets to 0 would request a software reset of its leaf and violate the check.
 
 <a id="req_sw_10"></a>
 
@@ -908,8 +805,7 @@ After the reset manager's own reset, every bit of `SW_RST_REGWEN` shall be 1.
 Sources: [`SW_RST_REGWEN.EN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [Register Reinitialization](../../../../../util/reggen/README.md#register-reinitialization)
 
 Checked by: `sw_rst_lock`: *lock bit equals 1 after reset*.
-The check compares each lock bit with 1 in the first step after the reset.
-A lock that starts closed fails it.
+The check compares every lock bit with 1 in the first step after the reset manager's own reset. A cleared bit would incorrectly prevent software from writing the corresponding control bit.
 
 <a id="req_sw_11a"></a>
 
@@ -920,8 +816,7 @@ No hardware event other than the reset manager's own reset shall change `SW_RST_
 Sources: [`SW_RST_CTRL_N`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_ctrl_n); [Type RW](../../../../../util/reggen/README.md#type-rw)
 
 Checked by: `sw_rst_ctrl`: *software bit changes only on write*.
-The check allows a change only at an edge that takes a software write or under the reset manager's own reset.
-A bit that a root, a leaf or a request on `pwr` changes fails it.
+Outside the reset manager's own reset, the check permits a control-bit change only at an edge that accepts a software write. A change caused by a root reset, leaf reset or power-manager request violates this rule.
 
 <a id="req_sw_11b"></a>
 
@@ -932,8 +827,7 @@ No hardware event other than the reset manager's own reset shall change `SW_RST_
 Sources: [`SW_RST_REGWEN`](../../../ip_autogen/rstmgr/doc/registers.md#sw_rst_regwen); [Type RW](../../../../../util/reggen/README.md#type-rw)
 
 Checked by: `sw_rst_lock`: *lock bit changes only by clearing*.
-The check allows a change only at an edge that takes a software write of 0 or under the reset manager's own reset.
-A lock bit that hardware sets or clears fails it.
+Outside the reset manager's own reset, the check permits a lock-bit change only at an edge that accepts a software write of 0. Hardware must neither set nor clear the bit in other circumstances.
 
 <a id="req_sw_12a"></a>
 
@@ -944,8 +838,7 @@ A block that the top makes software resettable shall have no configuration regis
 Sources: [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: Reviews of the top.
-No port of the reset manager shows the registers of a block behind a software leaf.
-The owners of the top check the block behind each of the ten software leaves for configuration register lockdown.
+The reset manager's ports do not expose the configuration registers of the blocks it resets. The top-level owners must therefore review each of the ten software-resettable blocks for configuration register lockdown.
 
 <a id="req_sw_12b"></a>
 
@@ -956,8 +849,7 @@ A block that the top makes software resettable shall not operate on secret data 
 Sources: [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: Reviews of the top.
-The owners of the top check the block behind each of the ten software leaves for secret data.
-Where a block operates on keys, they check that a software reset makes them unusable until an initialization routine runs.
+The top-level owners must review each of the ten software-resettable blocks for secret data. If a block operates on keys, the review must establish that software reset makes those keys unusable until an initialization routine runs.
 
 <a id="req_sw_12c"></a>
 
@@ -968,7 +860,7 @@ A block that the top makes software resettable shall not alter software's percep
 Sources: [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: Reviews of the top.
-The owners of the top check that no block behind the ten software leaves can alter software's perception of time or its general control flow, as a timer or an interrupt aggregator can.
+The top-level owners must review each of the ten software-resettable blocks to establish that none can alter software's perception of time or its general control flow, as a timer or interrupt aggregator can.
 
 <a id="req_sw_12d"></a>
 
@@ -979,7 +871,7 @@ A block that the top makes software resettable shall contain no sensor function 
 Sources: [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: Reviews of the top.
-The owners of the top check that no block behind the ten software leaves contains a sensor function for security.
+The top-level owners must review each of the ten software-resettable blocks to establish that none contains a security sensor function.
 
 <a id="req_sw_12e"></a>
 
@@ -990,7 +882,7 @@ A block that the top makes software resettable shall not control life cycle or a
 Sources: [Software Controlled Resets](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets)
 
 Checked by: Reviews of the top.
-The owners of the top check that no block behind the ten software leaves controls life cycle or a related function.
+The top-level owners must review each of the ten software-resettable blocks to establish that none controls life cycle or a related function.
 
 <a id="req_sw_13"></a>
 
@@ -1001,10 +893,7 @@ When bit `i` of `SW_RST_CTRL_N` returns to 1, software leaf `i` shall release no
 Sources: [Details and rationale for asynchronous active low reset strategy](../../../../../doc/contributing/hw/comportability/README.md#details-and-rationale-for-asynchronous-active-low-reset-strategy)
 
 Checked by: `leaf_sw_rst`: *software release waits for clock edge*, *software bit drives only its leaf*, *request changes only on register clock*; `leaf_release`: *leaf clock equals leaf table clock*.
-The check allows a release only at a rising leaf clock edge in a step after the request released.
-A leaf that releases in the step of the write, or with no edge of its clock, fails it.
-The leaf run assumes contract C1, which _request changes only on register clock_ proves.
-
+The release check permits deassertion only at a rising leaf clock edge in a step after the software request releases. It rejects release in the write's step or without a leaf clock edge. The leaf proof assumes timing contract C1, which _request changes only on register clock_ must prove at the top level.
 
 ### Summary of reset requests
 
@@ -1019,9 +908,7 @@ A hardware reset request or a directed software system reset request shall asser
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)
 
 Checked by: `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question), *system root is reported* (waits on a specification question).
-For these requests the power manager raises the life cycle and system requests of every power domain.
-The checks then require every life cycle and system root to assert, each software leaf to be asserted while its life cycle root is, and every other leaf while its root is.
-The requirement stays open until the specification settles what the reset manager reports to the power manager, since the rule that the power manager holds a request until the root asserts is its premise.
+For these reset types, the power-manager premise requires life cycle and system requests for every power domain. The root checks then require both trees to assert, and the leaf checks require each leaf to follow its configured root. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.
 
 <a id="req_sum_02"></a>
 
@@ -1032,8 +919,7 @@ When the power manager reports a non-debug-module reset request on `pwr` and rai
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary); [System Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)
 
 Checked by: `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The checks give the same result as for [`REQ_SUM_01`](#req_sum_01).
-The requirement stays open until the specification settles which tree a non-debug-module reset request asserts.
+With both requests raised in every power domain, the root checks require the life cycle and system roots to assert. The leaf checks then require all life cycle, system and software-controlled leaves to assert with their roots. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.
 
 <a id="req_sum_03a"></a>
 
@@ -1044,8 +930,7 @@ When the power manager reports a non-debug-module reset request on `pwr` and rai
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary); [System Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)
 
 Checked by: `root_assert`: *life cycle request asserts its root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-The checks require every life cycle root to assert, each software leaf to be asserted while its life cycle root is, and each life cycle leaf while its root is.
-The requirement stays open until the specification settles which tree a non-debug-module reset request asserts.
+The root checks require each requested life cycle root to assert. The leaf checks then require its life cycle and software-controlled leaves to assert. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.
 
 <a id="req_sum_03b"></a>
 
@@ -1056,9 +941,7 @@ When the power manager reports a non-debug-module reset request on `pwr` and rai
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary); [System Reset Tree](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#system-reset-tree)
 
 Checked by: `root_assert`: *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-With no system request and the power-on reset of its domain released, the first check fails a system root that asserts.
-A system leaf has no software request and asserts only with its root.
-The requirement stays open until the specification settles which tree a non-debug-module reset request asserts, and, in the Main domain, until the specification settles when the Main power-on input releases its domain.
+With no system request and the domain's power-on reset released, the root check prohibits system-root assertion. System leaves have no software request and may assert only with their roots. Completion awaits clarification of the tree selected by a non-debug-module request and, for Main, the power-on reset release rule.
 
 <a id="req_sum_04a"></a>
 
@@ -1069,9 +952,7 @@ A low power entry that powers the Main domain down shall assert the life cycle, 
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)
 
 Checked by: `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question), *system root is reported* (waits on a specification question).
-Such a low power entry raises both requests of the Main domain.
-The checks then require both roots of the Main domain to assert, each software leaf to be asserted while its life cycle root is, and every other leaf of Main while its root is.
-The requirement stays open until the specification settles what the reset manager reports to the power manager, since the rule that the power manager holds a request until the root asserts is its premise.
+The power-manager premise requires both Main-domain reset requests during deep-sleep entry. Root and leaf checks then require all Main-domain leaves to assert with their roots. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.
 
 <a id="req_sum_04b"></a>
 
@@ -1082,19 +963,13 @@ A low power entry that powers the Main domain down shall not assert any leaf res
 Sources: [Summary](../../../ip_autogen/rstmgr/doc/theory_of_operation.md#summary)
 
 Checked by: `por_assert`: *only AON input asserts POR root*; `root_assert`: *unrequested life cycle root stays released*, *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit*.
-Such a low power entry raises no request of the AON domain.
-The checks keep the POR root released while the AON input is 1, and both AON roots released.
-An AON leaf asserts only with its root.
-
+The power-manager premise requires no AON-domain request during this low-power entry. With the AON power-on reset released, the root checks keep the POR and AON-domain roots released. AON leaves have no software request and may assert only with those roots.
 
 ## Scan mode
 
-This group is security-relevant ([Groups](#groups)).
+The scan requirements apply to `scanmode_i` and `scan_rst_ni` and address countermeasure `SCAN.INTERSIG.MUBI` ([`countermeasures` SCAN.INTERSIG.MUBI in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
 
-*Conditions*
-
-* The inputs `scanmode_i` and `scan_rst_ni`; countermeasure `SCAN.INTERSIG.MUBI` ([`countermeasures` SCAN.INTERSIG.MUBI in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)).
-* The keys `scan` and `scan_reset` of the register description give the reset manager these inputs ([Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)).
+The keys `scan` and `scan_reset` of the register description give the reset manager these inputs ([Configuration and Register Definition File Format](../../../../../util/reggen/README.md#configuration-and-register-definition-file-format)).
 
 Testpoints: [`scan_mubi`](../../../data/rstmgr_env_fpv_testplan.hjson#scan_mubi) (V2S, priority 2), [`scan_reset`](../../../data/rstmgr_env_fpv_testplan.hjson#scan_reset) (V2, priority 2).
 
@@ -1107,40 +982,31 @@ The reset manager shall treat every value of `scanmode_i` other than MuBi4True a
 Sources: [`countermeasures` SCAN.INTERSIG.MUBI in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [`sec_cm_scan_intersig_mubi` in rstmgr_sec_cm_testplan.hjson](../../../ip_autogen/rstmgr/data/rstmgr_sec_cm_testplan.hjson)
 
 Checked by: `scan_mubi`: *scan reset needs MuBi4True to assert*, *scan reset needs MuBi4True to hold*, *requested leaf asserts or alert sent* (waits on a specification question).
-The checks hold at each of the 15 values other than MuBi4True, with `scan_rst_ni` free.
-A design that takes a value one bit away from MuBi4True as scan mode on lets the scan reset assert a leaf without a cause, and fails the first check.
-The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.
+The checks exercise all 15 values other than MuBi4True with `scan_rst_ni` free. Treating any of those values as scan mode would allow an unsupported scan reset to assert a leaf. These checks apply only before the first scan-mode episode; behavior after leaving scan mode remains unspecified. Fault injection at a root's scan select awaits clarification of the scan countermeasure's scope.
 
 <a id="req_scan_02"></a>
 
 **REQ_SCAN_02**
 
-While scan mode is on and `scan_rst_ni` is 0, every leaf reset shall be asserted. (*RTL*)
+While scan mode is on and `scan_rst_ni` is 0, every leaf reset shall be asserted. (*Specification gap*)
 
-Sources: RTL.
-No specification states this rule.
+Basis: proposed behavior; the specification does not state this rule.
 Related documentation: [`countermeasures` SCAN.INTERSIG.MUBI in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)
 
 Checked by: `scan_reset`: *scan reset asserts every leaf*.
-The check reads every leaf bit of `resets` in every step of a scan reset, with every root and every clock free.
-A leaf that the scan reset misses, or reaches only on a clock edge, fails it.
-
+During scan reset, the check requires every leaf bit of `resets` to be asserted in every step, with roots and clocks free. It rejects an omitted leaf or an assertion that waits for a clock edge. This proposed rule remains a specification gap; the related countermeasure description does not specify the leaf behavior.
 
 ## Registers and bus
 
-This group is security-relevant ([Groups](#groups)).
+These requirements apply while scan mode is off.
 
-*Conditions*
-
-* These requirements apply while scan mode is off.
-* The alerts `fatal_fault` and `fatal_cnsty_fault` ([`alert_list` in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)) and the bits of `ERR_CODE` that cause them.
-* An *illegal request* has an undefined opcode ([Usage of Opcode, Size and Mask](../../../../ip/tlul/README.md#usage-of-opcode-size-and-mask)) or a wrong combination of `a_addr[1:0]`, `a_size` and `a_mask` ([Explicit Error Cases](../../../../ip/tlul/README.md#explicit-error-cases)).
-* A request is also illegal when its address maps no register once the address bits that the block does not decode are dropped ([Error responses](../../../../../util/reggen/README.md#error-responses)).
-* A write is also illegal when it is narrower than its register, or when it is narrower than 32 bits and not aligned to a word ([Error responses](../../../../../util/reggen/README.md#error-responses)).
-* A write whose `instr_type` is True is also illegal.
-  The shared testplan `tl_device_access_types_wo_intg_testplan.hjson` lists this case.
-* A *failed request* is a request whose command integrity code or data integrity code does not match ([Usage of User Bits](../../../../ip/tlul/README.md#usage-of-user-bits)).
-* No requirement says whether a request that is not illegal, and whose `a_mask` leaves out a byte lane that its address and size make active, receives an error: [Usage of Opcode, Size and Mask](../../../../ip/tlul/README.md#usage-of-opcode-size-and-mask) let the device choose.
+The fatal-alert requirements restrict `fatal_fault` and `fatal_cnsty_fault` ([`alert_list` in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson)) to the causes recorded in `ERR_CODE`, alert test writes and ping responses.
+An *illegal request* has an undefined opcode ([Usage of Opcode, Size and Mask](../../../../ip/tlul/README.md#usage-of-opcode-size-and-mask)) or a wrong combination of `a_addr[1:0]`, `a_size` and `a_mask` ([Explicit Error Cases](../../../../ip/tlul/README.md#explicit-error-cases)).
+An address is illegal if it selects no register after ignoring address bits that the block does not decode ([Error responses](../../../../../util/reggen/README.md#error-responses)).
+A write is also illegal when it is narrower than its register, or when it is narrower than 32 bits and not aligned to a word ([Error responses](../../../../../util/reggen/README.md#error-responses)).
+A write whose `instr_type` is True is also illegal. The shared testplan `tl_device_access_types_wo_intg_testplan.hjson` lists this case.
+A *failed request* is a request whose command integrity code or data integrity code does not match ([Usage of User Bits](../../../../ip/tlul/README.md#usage-of-user-bits)).
+For an otherwise legal request whose `a_mask` omits an active byte lane, the error response is unspecified: [Usage of Opcode, Size and Mask](../../../../ip/tlul/README.md#usage-of-opcode-size-and-mask) allows the device to choose.
 
 Testpoints: [`error_alert`](../../../data/rstmgr_env_fpv_testplan.hjson#error_alert) (V2S, priority 2).
 
@@ -1153,8 +1019,7 @@ Apart from its answers to the alert handler's pings, the reset manager shall sen
 Sources: [`alert_list` fatal_fault in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [Ping Testing](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing)
 
 Checked by: `error_alert`: *no fatal fault alert without cause*.
-The check allows a handshake of `fatal_fault` only while one of the two bits is 1, or for one ping or alert test write not yet answered.
-A sender that starts an alert with both bits at 0 and no such cause fails it.
+The check permits a new `fatal_fault` handshake only when `ERR_CODE.REG_INTG_ERR` or `ERR_CODE.FSM_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.
 
 <a id="req_alert_06"></a>
 
@@ -1165,5 +1030,4 @@ Apart from its answers to the alert handler's pings, the reset manager shall sen
 Sources: [`alert_list` fatal_cnsty_fault in rstmgr.hjson](../../../ip_autogen/rstmgr/data/rstmgr.hjson); [Ping Testing](../../../ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing)
 
 Checked by: `error_alert`: *no consistency alert without cause*.
-The check allows a handshake of `fatal_cnsty_fault` only while the bit is 1, or for one ping or alert test write not yet answered.
-A sender that starts an alert with the bit at 0 and no such cause fails it.
+The check permits a new `fatal_cnsty_fault` handshake only when `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.

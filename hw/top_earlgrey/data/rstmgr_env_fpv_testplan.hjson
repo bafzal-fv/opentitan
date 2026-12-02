@@ -5,13 +5,16 @@
   name: "rstmgr"
   // The planned functional checks of the rstmgr FPV environment. A testpoint
   // lists its requirements under `features`; each is defined, with its sources
-  // and the reason its checks prove it, in rstmgr_env_fpv_requirements.hjson. A check
+  // and the reason its planned checks verify it, in rstmgr_env_fpv_requirements.hjson. A check
   // row may also prove a requirement of another testpoint, which then says so.
   testpoints: [
     {
       name: por_assert
-      desc: '''A 0 on the AON power-on input asserts the POR root at once, and only such a 0 asserts it.
-            The check *POR leaves assert despite stuck select* waits on whether a stuck scan select of a root is within the scan countermeasure.
+      desc: '''The power-on assertion checks compare the AON power-on input with the POR root while scan mode is off.
+            The POR root must be asserted whenever the input is 0, including when the AON clock is stopped, and it may assert only while that input is 0.
+            The Main power-on input and the power manager's requests must not assert the POR root.
+
+            The fault check *POR leaves assert despite stuck select* remains pending clarification of whether the scan countermeasure must protect against a root's scan select being stuck at 1.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -25,8 +28,12 @@
     }
     {
       name: por_release
-      desc: '''The POR root releases only after the AON power-on input has stayed 1 for `PorStretchCount` AON clock cycles, and then it releases.
-            The check *POR release counts the filter stages* waits on whether the earliest release of the POR root counts the filter stages.
+      desc: '''The power-on release checks require the AON power-on input to remain 1 for at least `PorStretchCount` AON clock cycles before the POR root releases.
+            Any return to 0 restarts this interval, including a pulse between clock edges.
+            If the input remains 1 and the AON clock continues to run, the root must eventually release; the checks do not require release on an exact cycle.
+            Scan mode remains off throughout the proof.
+
+            The additional check *POR release counts the filter stages* remains pending clarification of whether the minimum release interval includes the input filter's stages.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -40,8 +47,12 @@
     }
     {
       name: por_main
-      desc: '''The power-on reset of the Main domain asserts with the POR root and with the Main power-on input.
-            The check *Main power-on reset releases after input* waits on when the Main power-on input releases its domain.
+      desc: '''The Main domain's power-on reset must be asserted whenever the POR root is asserted or the Main power-on input is 0, without waiting for a clock edge.
+            The checks also require every assertion of this reset to have one of those causes.
+            They run with scan mode off and observe the Main bit of `por_aon` on `resets`.
+
+            When the Main power-on input remains 1 throughout the trace, the Main power-on reset must eventually release after the POR root releases.
+            Release after the Main input changes from 0 to 1 is a separate case: *Main power-on reset releases after input* remains pending clarification of its timing.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -57,9 +68,15 @@
     }
     {
       name: root_assert
-      desc: '''The life cycle and system roots of a domain assert on its power-on reset and on the power manager's requests, and on nothing else.
-            The check *requested leaves assert despite stuck select* waits on whether a stuck scan select of a root is within the scan countermeasure.
-            The check *root upset asserts no leaf* waits on whether a fault on a root is within what the consistency checks guard against.
+      desc: '''For each power domain, these checks compare the life cycle and system roots with that domain's power-on reset and the corresponding requests from the power manager.
+            A power-on reset must assert both roots without a clock edge.
+            A request held asserted must eventually assert its corresponding root while the io_div4 clock inputs continue to run, and the root must remain asserted while the request remains asserted.
+            The forward check ends if the request is cleared before the root asserts; it does not guarantee that such a short request produces a reset.
+
+            The backward checks allow an assertion only for the domain's power-on reset or a corresponding request that is active or has not yet been answered by a root assertion.
+            Scan mode remains off.
+            The checks use the causes of each root's own domain; whether the AON root or request must also affect the Main root remains a specification question.
+            The fault checks remain pending clarification of whether the countermeasures must tolerate a stuck root scan select or a fault on the root itself.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -79,7 +96,13 @@
     }
     {
       name: root_release
-      desc: '''The life cycle and system roots release once their requests stay clear and the domain's power-on reset stays released, while the io_div4 clocks keep running.
+      desc: '''For each power domain, the life cycle root must eventually release when its request remains cleared and the domain's power-on reset remains released.
+            The same rule applies to the system root and its request.
+            These checks require the io_div4 clock inputs to keep running, with scan mode off; they do not impose a fixed release latency.
+            The other clocks may stop.
+
+            Whether a Main root must also wait for the AON root or request in the same tree remains a specification question.
+            The separate `por_main` testpoint defines the release conditions for the Main domain's power-on reset.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -92,8 +115,9 @@
     }
     {
       name: root_report
-      desc: '''The reset manager reports to the power manager whether each root is asserted.
-            Both checks wait on what the reset manager reports to the power manager on `pwr`.
+      desc: '''The planned checks compare the reset manager's status reports to the power manager on `pwr` with the life cycle and system roots in each power domain.
+            The specification identifies the response interface but does not define the report's contents or timing.
+            Both checks therefore remain pending clarification of what is reported and when.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -106,8 +130,12 @@
     }
     {
       name: module_cascade
-      desc: '''A leaf under software control is asserted while the life cycle root of its domain is asserted.
-            The check *software leaf follows system root* waits on whether a software leaf follows the system root as well as the life cycle root.
+      desc: '''With scan mode off, every software-controlled leaf reset must be asserted whenever its domain's life cycle root is asserted, regardless of the software reset bit or the leaf clock.
+            All ten software-controlled leaves are in the Main domain.
+            Whether these leaves must also assert when the system root alone is asserted remains unresolved, so *software leaf follows system root* is pending and the other checks make no claim for that case.
+
+            The structural check *every output in exactly one list* verifies that the testbench accounts for every `resets` bit and `rst_en` field as a leaf output, a domain power-on reset output, or a tied-off output.
+            It checks the completeness of the testbench's leaf table and does not discharge a design requirement.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -121,11 +149,12 @@
     }
     {
       name: power_domains
-      desc: '''The requests for the Main domain reset every leaf of it and no leaf of the AON domain.
+      desc: '''When the power manager holds both Main-domain reset requests asserted, every Main-domain leaf reset must assert, including the software-controlled leaves.
+            A Main-domain power-on reset or request must not assert an AON-domain leaf reset.
+            These requirements are checked with scan mode off by combining the root-request checks with the leaf behavior and wiring checks listed below.
+            This testpoint adds no separate assertion; its requirements remain open until the checks on which they depend are proven.
 
-            This testpoint has no check of its own. The checks of other testpoints prove its requirements.
-
-            | Requirement | Proven by |
+            | Requirement | Planned verification |
             |---|---|
             | [REQ_PD_01](../doc/rstmgr/fpv/requirements.md#req_pd_01) | `root_assert`: *life cycle request asserts its root*, *life cycle root holds while requested*, *system request asserts system root*, *system root holds while requested*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
             | [REQ_PD_02](../doc/rstmgr/fpv/requirements.md#req_pd_02) | `por_assert`: *only AON input asserts POR root*; `root_assert`: *unrequested life cycle root stays released*, *unrequested system root stays released*; `leaf_assert`: *leaf assertion needs root or request*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |'''
@@ -136,11 +165,15 @@
     }
     {
       name: reset_requests
-      desc: '''Each kind of reset request resets the trees and power domains that the summary table gives.
+      desc: '''The reset-request requirements describe which trees and power domains respond to each request category in the specification's summary of reset requests.
+            The reset manager observes the requests on `pwr`, not the original hardware, software, or debug request that caused the power manager to issue them.
+            The verification argument therefore assumes that the power manager supplies the requests specified for each category, one category at a time.
 
-            This testpoint has no check of its own. The checks of other testpoints prove its requirements.
+            With scan mode off, the root, leaf, wiring and reporting checks listed below establish the reset manager's response to those inputs.
+            This testpoint adds no separate assertion.
+            A requirement that depends on the unspecified reset-status reports remains open until the corresponding `root_report` check can be defined and proven.
 
-            | Requirement | Proven by |
+            | Requirement | Planned verification |
             |---|---|
             | [REQ_SUM_01](../doc/rstmgr/fpv/requirements.md#req_sum_01) | `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit*; `root_report`: *life cycle root is reported* (waits on a specification question), *system root is reported* (waits on a specification question) |
             | [REQ_SUM_02](../doc/rstmgr/fpv/requirements.md#req_sum_02) | `root_assert`: *life cycle request asserts its root*, *system request asserts system root*; `module_cascade`: *software leaf follows life cycle root*; `leaf_assert`: *leaf asserted while root asserted*, *leaf parent equals leaf table root*, *leaf drives its own output bit* |
@@ -155,7 +188,14 @@
     }
     {
       name: leaf_assert
-      desc: '''A leaf reset asserts with its root without waiting for a clock edge, and only when its root or its software request asks for it.
+      desc: '''With scan mode off, each leaf reset must be asserted whenever its parent reset is asserted, without waiting for a clock edge.
+            A leaf may assert only while its parent is asserted or it has a recent software request.
+            A recent request is one that remains asserted or has been released for fewer than `SecMaxSyncDelay` rising edges of the leaf clock; an edge coincident with the request's release does not count.
+            A leaf without a software reset bit may assert only with its parent.
+
+            The wiring checks compare each parent input with the root assigned by the leaf table and each leaf output with its assigned bit of `resets`.
+            The shadow leaves follow the same rules.
+            For software-controlled leaves, the checks exclude the unresolved case in which the Main system root alone is asserted.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -170,7 +210,13 @@
     }
     {
       name: leaf_release
-      desc: '''A leaf reset releases on an edge of its own clock after its root releases, and within the sync delay.
+      desc: '''With scan mode off, a leaf reset may release only on a rising edge of its own clock after its parent reset releases.
+            It must be released once its parent and its software request, if present, have both remained released for `SecMaxSyncDelay` rising edges of that clock.
+            An edge coincident with the release that starts the interval does not count.
+            A stopped leaf clock prevents release and provides no deadline in elapsed time.
+
+            The wiring check compares each leaf's clock input with the clock assigned by the leaf table.
+            For software-controlled leaves, the checks exclude the unresolved case in which the Main system root alone is asserted.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -184,7 +230,15 @@
     }
     {
       name: leaf_sw_rst
-      desc: '''A software reset bit at 0 holds its own leaf in reset and no other leaf.
+      desc: '''Each bit of `SW_RST_CTRL_N` controls the software reset request of the corresponding leaf in the leaf table.
+            With scan mode off, a request held asserted for `SecMaxSyncDelay` rising edges of the leaf clock must assert that leaf, which must then remain asserted while the request remains asserted.
+            The checks do not require a shorter request to assert the leaf.
+            Once both the request and the parent reset remain released, the leaf must release within the same synchronization delay, only on a later rising edge of its own clock.
+
+            The wiring checks verify each bit-to-leaf connection and require leaves without a software bit to have either no software request or a request that remains released.
+            They also verify that each request changes only at a rising edge of `clk_i` or while the reset manager's own reset is asserted.
+            The isolated leaf proof assumes this last rule as a contract proven by the whole-block wiring check.
+            The unresolved case in which the Main system root alone is asserted is excluded.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -201,7 +255,13 @@
     }
     {
       name: sw_rst_ctrl
-      desc: '''A software reset bit is 1 after reset, takes each software write while its lock bit is 1, and changes on nothing else.
+      desc: '''The software reset control checks compare each bit of `SW_RST_CTRL_N` with accepted software writes and the corresponding bit of `SW_RST_REGWEN`.
+            After the reset manager's own reset, every control bit must be 1.
+            While a bit's write enable is 1, a software write must update that bit to the written value, regardless of the write-enable values for other bits.
+            No hardware event other than the reset manager's own reset may change the register.
+
+            The `sw_rst_lock` testpoint checks writes after a write enable has been cleared.
+            These checks use `rst_ni` as the reset manager's own reset; whether a hardware or software reset request also resets the reset manager remains a specification question.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -215,8 +275,12 @@
     }
     {
       name: sw_rst_lock
-      desc: '''A lock bit that software clears keeps its software reset bit unchanged until the reset manager's own reset.
-            The check *locked bit keeps value after upset* waits on whether a lock bit must resist one upset.
+      desc: '''Software locks a reset control bit by writing 0 to the corresponding bit of `SW_RST_REGWEN`.
+            The lock bit must then remain 0, and software writes must leave the corresponding `SW_RST_CTRL_N` bit unchanged, until the reset manager's own reset.
+            Writing 1 to a lock bit must leave it unchanged; after the reset manager's own reset, every lock bit must be 1.
+            The checks use `rst_ni` for this reset boundary.
+
+            The fault check *locked bit keeps value after upset* remains pending clarification of whether the lock must resist a single upset.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -232,11 +296,12 @@
     }
     {
       name: sw_rst_blocks
-      desc: '''Every block that the top makes software resettable meets the selection rules of the theory of operation.
+      desc: '''The owners of the Earl Grey top review each software-resettable block against the selection rules in the reset manager's theory of operation.
+            The review checks for configuration register lockdown, effects on software's perception of time or control flow, security sensor functions, and life cycle control.
+            For a block that operates on secret data, it also checks that a software reset makes that data unusable until an initialization routine runs.
+            These properties concern the blocks receiving the resets and cannot be observed at the reset manager's ports, so this testpoint is closed by review rather than by a reset manager assertion.
 
-            This testpoint has no check of its own. Reviews of the top check its requirements.
-
-            | Requirement | Proven by |
+            | Requirement | Planned verification |
             |---|---|
             | [REQ_SW_12a](../doc/rstmgr/fpv/requirements.md#req_sw_12a) | Reviews of the top |
             | [REQ_SW_12b](../doc/rstmgr/fpv/requirements.md#req_sw_12b) | Reviews of the top |
@@ -250,7 +315,13 @@
     }
     {
       name: leaf_shadow
-      desc: '''Each shadowed leaf has its own shadow leaf, and a fault on one of the two does not assert the other.
+      desc: '''The `lc` and `lc_io_div4` resets each have a separate shadow leaf in both power domains.
+            With scan mode off, the wiring check requires each shadow leaf to use the same root and clock as the leaf it shadows.
+            The leaf assertion and release testpoints check their normal behavior.
+
+            For fault isolation, the proof frees one reset output at a time and checks that asserting that output does not assert the other output while their common root remains released.
+            These checks apply to faults on either reset line.
+            They do not claim isolation from a fault in shared logic, such as the common root.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -264,8 +335,12 @@
     }
     {
       name: rst_en
-      desc: '''The reset-active indication of a leaf is MuBi4True while the leaf is asserted and returns to MuBi4False after it releases.
-            The check *indication turns MuBi4False after leaf release* waits on the value of `IndicationDelay`.
+      desc: '''With scan mode off, each leaf's reset-active indication must be `MuBi4True` while the leaf is asserted, including the step in which it asserts.
+            After the leaf releases, the indication must become `MuBi4False` within `IndicationDelay` rising edges of the leaf clock and remain false while the leaf remains released.
+            The specification does not give `IndicationDelay`, so the timed release check remains pending clarification of that value.
+
+            The other checks require a valid `MuBi4True` or `MuBi4False` encoding and verify that each leaf drives its assigned field of `rst_en`.
+            The shadow leaves are included.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -281,7 +356,9 @@
     }
     {
       name: scan_reset
-      desc: '''In scan mode, the scan reset asserts every leaf reset.
+      desc: '''When `scanmode_i` is `MuBi4True` and `scan_rst_ni` is 0, every leaf reset must be asserted, including all shadow leaves and all power domains in the leaf table.
+            The check compares these inputs with `resets` in every reference-clock step.
+            It makes no claim about leaf behavior while scan mode is enabled and `scan_rst_ni` is 1, because the requirements do not specify that case.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -293,8 +370,12 @@
     }
     {
       name: scan_mubi
-      desc: '''Only MuBi4True on scanmode_i turns scan mode on, so at any other value the scan reset reaches no leaf.
-            The check *requested leaf asserts or alert sent* waits on whether a stuck scan select of a root is within the scan countermeasure.
+      desc: '''Only `MuBi4True` enables scan mode.
+            For all 15 other encodings of `scanmode_i`, changing `scan_rst_ni` must neither assert a leaf reset nor hold it asserted against its normal release conditions.
+            The checks use the normal leaf assertion and release rules and apply only before scan mode is first enabled; post-scan behavior remains unspecified.
+            For software-controlled leaves, they also exclude the unresolved case in which the Main system root alone is asserted.
+
+            The fault check *requested leaf asserts or alert sent* remains pending clarification of whether the scan countermeasure must tolerate a root's scan select being stuck at 1.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -308,11 +389,15 @@
     }
     {
       name: cnsty_fault
-      desc: '''A leaf reset that asserts without cause, or a root that its leaf reset does not follow, sets the consistency error bit.
-            The checks *assertion without cause gives consistency error* and *unfollowed root gives consistency error* wait on the value of the check timeout.
-            The check *every leaf output has its check* waits on the same value.
-            The check *life cycle div4 leaves checked* waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error.
-            The check *fault after software resets detected* waits on whether a stored software request must stop counting as a cause.
+      desc: '''With scan mode off, fault injection frees one leaf output at a time to check both inconsistent reset sequences: a leaf assertion without a root or software cause, and a root assertion that the leaf does not follow.
+            The leaf proof checks the local consistency-error output, and the whole-block proof checks that the error reaches `ERR_CODE.RESET_CONSISTENCY_ERR`.
+            The detection checks remain pending clarification of the consistency timeout's value, unit and clock.
+            The separate error-to-register check uses an eight-cycle bound on `clk_i`, chosen for verification and not specified as a design requirement.
+            A response window is excluded if `rst_ni` is asserted at any sampled edge, because it clears the error register.
+
+            The checks on the four `lc_io_div4` leaf outputs remain pending clarification of whether those outputs require consistency checking.
+            The assertion-without-cause case is not claimed for the unshadowed AON `lc_io_div4` output, which supplies the reset manager's own reset on the chip.
+            The check *fault after software resets detected* also remains pending clarification of when a stored software request must stop counting as a cause of a later leaf assertion.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -329,8 +414,15 @@
     }
     {
       name: cnsty_no_false
-      desc: '''No consistency error is set while every leaf reset follows its root and its software request.
-            The checks *no consistency error from free requests* and *software writes give no consistency error* wait on how long software must hold a value of a software reset bit.
+      desc: '''With scan mode off, these checks require each consistency checker to avoid reporting an error while its leaf follows its root and software request.
+            They also verify that only a local consistency error can set `ERR_CODE.RESET_CONSISTENCY_ERR` and that each checker observes its own leaf's causes.
+            The held-request run allows each software request to remain released or assert once and stay asserted until the reset manager's own reset.
+            That restriction is a verification constraint, not a specified minimum hold time.
+
+            The checks with unrestricted software requests remain pending clarification of how long software must hold a reset control value.
+            For software-controlled leaves, the held-request result also remains subject to that clarification.
+            The long-hold check is a weaker claim and cannot close the requirement on its own.
+            For an artificially freed leaf output, the no-error check stops making a claim once a software request is asserted while the leaf remains released; that unmatched software-request case is not specified.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -348,8 +440,14 @@
     }
     {
       name: cnsty_fsm
-      desc: '''A check state that is not a valid state sets the FSM error bit, and nothing else sets it.
-            The checks *invalid check state gives FSM error* and *no FSM error from valid states* wait on which values are the valid states of a check.
+      desc: '''These checks verify the sparse state encoding of each leaf reset's consistency checker, with scan mode off.
+            Injecting an invalid state must produce a local FSM error, and a local FSM error must set `ERR_CODE.FSM_ERR`.
+            Each of these two responses is checked within eight rising edges of `clk_i`; this is a verification bound, not a specified design latency.
+            Response windows that include an asserted `rst_ni` are excluded because that reset clears the error state.
+
+            The invalid-state and valid-state checks remain pending a specification of the valid state encodings.
+            The remaining checks require no FSM error without an injected state fault, and no setting of `ERR_CODE.FSM_ERR` without a local FSM error.
+            The four `lc_io_div4` outputs have no consistency checker in the current design and therefore no checker state to exercise.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|
@@ -365,7 +463,16 @@
     }
     {
       name: error_alert
-      desc: '''Each error bit stays set until the reset manager's own reset and keeps its fatal alert active.
+      desc: '''Once set, `ERR_CODE.RESET_CONSISTENCY_ERR` and `ERR_CODE.FSM_ERR` must remain set until `rst_ni` asserts, regardless of software writes to `ERR_CODE`.
+            The corresponding alerts are `fatal_cnsty_fault` and `fatal_fault`.
+            With scan mode off and the alert handler following the alert protocol, the checks require the sender to start an alert handshake within eight rising edges of `clk_i` after the error bit rises, unless a handshake is already in progress.
+            The eight-cycle limit is a verification bound, not a specified design latency.
+            While the bit remains set, the sender must eventually start another handshake after each completed handshake, including a ping response.
+            These unbounded repetition checks require `clk_i` to keep running and the receiver to complete each handshake.
+
+            The two checks that bound the pause between handshakes remain pending clarification of where completion is observed: at the pins or inside the sender after synchronization.
+            The backward checks permit an alert handshake only for its error cause or the corresponding `ALERT_TEST` write, apart from responses to pings.
+            For `fatal_fault`, `ERR_CODE.REG_INTG_ERR` is also an allowed cause.
 
             | Check and planned assertion | Kind | Requirements |
             |---|---|---|

@@ -3,19 +3,19 @@
 // SPDX-License-Identifier: Apache-2.0
 {
   name: "rstmgr_fpv"
-  // The requirements of the rstmgr FPV plan (doc/fpv/README.md), one entry each:
+  // The requirements of the rstmgr FPV plan (doc/rstmgr/fpv/README.md), one entry each:
   //   name, desc   the requirement ID and its statement
   //   source      where the rule comes from: !!REGISTER.FIELD names a register field
   //               (reggen's form), a Markdown link names a document section or a key
-  //   kind        "spec": a specification states the rule; "RTL": none does, and the
-  //               rule follows the design's present behavior or leaves the outcome
-  //               to a specification question; a "spec" entry whose source list
-  //               ends with "No specification states <part>." takes that one part
-  //               from the design's present behavior
+  //   kind        "spec": based on the specification; "spec silent": a proposed
+  //               rule that the specification does not state. Related sources
+  //               provide context, not evidence that the proposed rule holds.
+  //               A source note naming an unspecified detail records a partial
+  //               specification gap; it does not establish RTL behavior.
   //   testpoint   its testpoint in rstmgr_env_fpv_testplan.hjson
-  //   checks      what proves it: "<check name> (<planned assertion>)", the CSR
+  //   checks      planned verification: "<check name> (<planned assertion>)", the CSR
   //               checker, or a check that waits on a specification question
-  //   why         why those checks prove it
+  //   why         how the planned checks verify it and what remains unresolved
   //   milestone   the verification stage of its testpoint: V1, V2 or V2S
   //   priority    the order of work within a stage: "1" before "2"
   //   security    true when a security property depends on it
@@ -33,11 +33,11 @@
     }
     {
       name: '''Leaf clock'''
-      desc: '''The clock that the reset list gives the leaf ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)). A requirement that counts edges of a leaf clock after an event counts only the edges after that event; an edge at the same time as the event does not count.'''
+      desc: '''The clock assigned to the leaf by the top reset list ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)). A requirement that counts edges of a leaf clock after an event counts only the edges after that event; an edge at the same time as the event does not count.'''
     }
     {
       name: '''POR root'''
-      desc: '''The root of `rst_por_n` ([POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)), `por_aon` in the reset list ([top_earlgrey.hjson `resets.nodes por_aon`](hw/top_earlgrey/data/top_earlgrey.hjson)). Verification observes it at the AON bit of `por_aon` on `resets` ([top_earlgrey.hjson `resets`](hw/top_earlgrey/data/top_earlgrey.hjson): "the reset is output from rstmgr to top level struct"), the bit that [top_earlgrey.hjson `module.pwrmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson) give the power manager's `rst_slow_ni`.'''
+      desc: '''The root of `rst_por_n` ([POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)), `por_aon` in the reset list ([top_earlgrey.hjson `resets.nodes por_aon`](hw/top_earlgrey/data/top_earlgrey.hjson)). The observation point is the AON bit of `por_aon` on `resets` ([top_earlgrey.hjson `resets`](hw/top_earlgrey/data/top_earlgrey.hjson): "the reset is output from rstmgr to top level struct"), the bit that [top_earlgrey.hjson `module.pwrmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson) connects to the power manager's `rst_slow_ni`.'''
     }
     {
       name: '''Life cycle root, system root'''
@@ -49,11 +49,11 @@
     }
     {
       name: '''Power-on inputs'''
-      desc: '''The two bits of `por_n` ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "There is one root reset signal for each core power domain."): the AON power-on input and the Main power-on input. Verification takes the AON bit to be the `aon_pok` of [POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree).'''
+      desc: '''The two bits of `por_n` ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "There is one root reset signal for each core power domain."): the AON power-on input and the Main power-on input. The AON bit is interpreted as the `aon_pok` of [POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree).'''
     }
     {
       name: '''Power-on reset of a domain'''
-      desc: '''A reset of one power domain: it is asserted while the POR root is asserted. For the Main domain, it is also asserted while the Main power-on input is 0 ([Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset): "When one of these power-okay signals drop, the corresponding domain in `top_earlgrey` is reset."). Every root of the domain is asserted while it is asserted ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology): "when a particular reset asserts, all downstream resets also assert."). No specification says when the Main power-on input releases its domain. Verification observes it at the domain's bit of `por_aon` on `resets`; [top_earlgrey.hjson `module.pwrmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson) give the Main bit to the power manager's `rst_main_ni`.'''
+      desc: '''A reset of one power domain: it is asserted while the POR root is asserted. For the Main domain, it is also asserted while the Main power-on input is 0 ([Clocking and Reset](hw/top_earlgrey/doc/design/README.md#clocking-and-reset): "When one of these power-okay signals drop, the corresponding domain in `top_earlgrey` is reset."). Every root of the domain is asserted while it is asserted ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology): "when a particular reset asserts, all downstream resets also assert."). No specification says when the Main power-on input releases its domain. The observation point is the domain's bit of `por_aon` on `resets`; [top_earlgrey.hjson `module.pwrmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson) connects the Main bit to the power manager's `rst_main_ni`.'''
     }
     {
       name: '''POR leaf, life cycle leaf, system leaf'''
@@ -61,7 +61,7 @@
     }
     {
       name: '''Software leaf `i`, leaf under software control'''
-      desc: '''The leaf reset that the leaf table gives software bit `i`, in its power domain. Its root is the life cycle root, but it is not a life cycle leaf.'''
+      desc: '''The leaf reset controlled by software bit `i`, in the power domain listed in the leaf table. Its root is the life cycle root; this document classifies it as a software leaf rather than a life cycle leaf. For example, bit 1 controls the Main-domain `spi_host0` leaf.'''
     }
     {
       name: '''Check timeout'''
@@ -69,19 +69,19 @@
     }
     {
       name: '''Assertion without cause'''
-      desc: '''An assertion of a leaf reset after the leaf, its root and its software request have all stayed released for longer than the check timeout, when its root and its software request then stay released for longer than the check timeout'''
+      desc: '''A leaf reset assertion preceded by more than the check timeout with the leaf, root and software request released, and followed by more than the check timeout with the root and software request still released.'''
     }
     {
       name: '''AON clock'''
-      desc: '''`clk_aon_i` ([Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), the always-on clock of 200 kHz, key `clk_freqs.aon` of the reset manager configuration of the top'''
+      desc: '''`clk_aon_i` ([Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), the always-on clock of 200 kHz, key `clk_freqs.aon` of the reset manager configuration of the top.'''
     }
     {
       name: '''Life cycle request, system request'''
-      desc: '''The power manager's request on `pwr` for the life cycle or system tree of one power domain ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Power manager can request for specific domains of the lc/sys reset tree to assert.")'''
+      desc: '''The power manager's request on `pwr` for the life cycle or system tree of one power domain ([Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals): "Power manager can request for specific domains of the lc/sys reset tree to assert.").'''
     }
     {
       name: '''Software request of a leaf'''
-      desc: '''Its bit of `SW_RST_CTRL_N` at 0 (!!SW_RST_CTRL_N)'''
+      desc: '''The reset request asserted when the leaf's bit of `SW_RST_CTRL_N` is 0 (!!SW_RST_CTRL_N).'''
     }
     {
       name: '''Shadowed leaf'''
@@ -93,23 +93,23 @@
     }
     {
       name: '''The reset manager's own reset'''
-      desc: '''`rst_ni`, the life cycle io_div4 leaf of the AON domain ([top_earlgrey.hjson `module.rstmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson))'''
+      desc: '''`rst_ni`, the life cycle io_div4 leaf of the AON domain ([top_earlgrey.hjson `module.rstmgr.reset_connections`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
     }
     {
       name: '''Scan mode on'''
-      desc: '''`scanmode_i` is MuBi4True'''
+      desc: '''`scanmode_i` is MuBi4True.'''
     }
     {
       name: '''Scan select of a root'''
-      desc: '''The select that chooses `scan_rst_ni` over a root after the scan mode decode; each root has one'''
+      desc: '''The control that selects `scan_rst_ni` instead of a root reset after scan-mode decoding. Each root has its own select.'''
     }
     {
       name: '''Reset request'''
-      desc: '''A life cycle request or a system request of the power manager on `pwr`'''
+      desc: '''A life cycle request or a system request of the power manager on `pwr`.'''
     }
     {
       name: '''Software write'''
-      desc: '''A write request on `tl` that is neither an illegal request nor a failed request, and whose `a_mask` sets every byte lane that its address and size make active. A write that a lock blocks is a software write. A requirement that names a software write makes no claim on other writes.'''
+      desc: '''A write request on `tl` that is neither an illegal request nor a failed request, and whose `a_mask` selects every byte lane made active by its address and size. Writes blocked by register locks still meet this definition. Requirements that name a software write do not apply to other writes.'''
     }
     {
       name: '''Alert event'''
@@ -117,15 +117,15 @@
     }
     {
       name: '''Illegal request, failed request'''
-      desc: '''Defined in the Conditions of the group Registers and bus'''
+      desc: '''A request with an illegal opcode, address, size, mask or write type, or a request with an incorrect integrity code, respectively. The Registers and bus section gives the full definitions.'''
     }
     {
       name: '''Leaf table'''
-      desc: '''The list of the leaf resets that the reset list of the top gives, with the root, the leaf clock, the power domains and the software bit of each leaf reset ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson); [reset manager reset configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)). The checks take the expected values of a leaf reset from it.'''
+      desc: '''The Earl Grey leaf resets and their assigned roots, clocks, power domains and software control bits. The reset list and reset manager configuration define these connections ([top reset list](hw/top_earlgrey/data/top_earlgrey.hjson); [reset manager configuration](hw/top_earlgrey/ip_autogen/rstmgr/data/top_earlgrey_rstmgr.ipconfig.hjson)).'''
     }
     {
       name: '''`NumSwResets`'''
-      desc: '''The number of leaf resets under software control, which are the leaf resets that the reset list marks `sw: true`. The value on Earl Grey is 10 ([rstmgr.hjson `param_list` NumSwResets](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+      desc: '''The number of software-controlled leaf resets, marked `sw: true` in the reset list. Earl Grey has 10 ([rstmgr.hjson `param_list` NumSwResets](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson); [top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
     }
     {
       name: '''`PorStretchCount`'''
@@ -137,36 +137,52 @@
     }
     {
       name: '''`SecMaxSyncDelay`'''
-      desc: '''The maximum synchronization delay for the checks of a parent and a child reset, counted in rising edges of a leaf clock ([rstmgr.hjson `param_list` SecMaxSyncDelay](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)). The value is 2 ([Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), and the top sets no other value.'''
+      desc: '''The maximum synchronization delay used in parent/child reset checks, measured in rising edges of the leaf clock ([rstmgr.hjson `param_list` SecMaxSyncDelay](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)). The value is 2 ([Hardware Interfaces](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#hardware-interfaces)), and the top sets no other value.'''
     }
     {
       name: '''`IndicationDelay`'''
-      desc: '''The number of rising edges of the leaf clock within which a reset-active indication becomes MuBi4False after its leaf releases. No document gives a value ([Integration Considerations](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations): "the skew between reset / clock state changes and the indication signals is bounded.").'''
+      desc: '''The number of rising edges of the leaf clock within which a reset-active indication becomes MuBi4False after its leaf releases. The specification does not define its value ([Integration Considerations](hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#integration-considerations): "the skew between reset / clock state changes and the indication signals is bounded.").'''
     }
     {
       name: '''Hardware reset request'''
-      desc: '''A reset request of the kind "HW reset Request" in the summary of reset requests, such as an `aon_timer` reset request or an `alert_handler` escalation request ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+      desc: '''A hardware-originated reset request, listed as "HW reset Request" in the reset summary, such as an `aon_timer` reset request or an `alert_handler` escalation request ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
     }
     {
       name: '''Directed software system reset request'''
-      desc: '''A reset request of the kind "Directed SW system reset request" in the summary of reset requests, which the register `RESET_REQ` raises ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+      desc: '''A system reset requested through the `RESET_REQ` register, listed as "Directed SW system reset request" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
     }
     {
       name: '''Non-debug-module reset request'''
-      desc: '''A reset request of the kind "Ndm reset request" in the summary of reset requests, which `rv_dm` raises ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). The reset manager has no input from `rv_dm`: it sees the request only through the requests that the power manager raises on `pwr`.'''
+      desc: '''A request from `rv_dm`, listed as "Ndm reset request" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)). The reset manager has no input from `rv_dm`: it sees the request only through the requests that the power manager raises on `pwr`.'''
     }
     {
       name: '''Low power entry'''
-      desc: '''A deep sleep entry of the kind "SW low power entry" in the summary of reset requests, which a wait-for-interrupt instruction starts ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+      desc: '''Deep-sleep entry initiated by a wait-for-interrupt instruction, listed as "SW low power entry" in the reset summary ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)).'''
+    }
+    {
+      name: '''Contract C1'''
+      desc: '''The software request changes only on a rising edge of `clk_i` or while the reset manager's own reset is asserted. The leaf software-reset proof assumes this rule; the top-level request-timing check must prove it.'''
+    }
+    {
+      name: '''`SecCheck`'''
+      desc: '''The parameter that enables reset consistency checks when 1 and disables them when 0. Its Earl Grey value is 1 ([SecCheck parameter](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+    }
+    {
+      name: '''Step'''
+      desc: '''One tick of the proof's fast reference clock. Each design clock is a free input sampled at these ticks, so a step need not contain an edge of any design clock.'''
+    }
+    {
+      name: '''`ErrBound`'''
+      desc: '''Eight rising edges of `clk_i`, chosen for the planned checks from an invalid state to its FSM error, from an error to its status bit, and from a newly set status bit to the first alert handshake when none is already in progress. This is a verification bound, not a specified design latency.'''
     }
   ]
   groups: [
     {
       name: '''Reset topology'''
       conditions: [
-        '''the cascade of the trees ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)). The cascade from the POR tree is in the requirements of the POR reset tree.'''
+        '''The topology requirements describe the reset-tree cascade ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)). The cascade from the POR tree is in the requirements of the POR reset tree.'''
         '''These requirements apply while scan mode is off. A reset is asserted when its value is 0.'''
-        '''Two places of the specification disagree on the root of a software leaf. The cascade list ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) gives a module reset two parents, the life cycle tree and the system tree. The description of the module reset ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) and the reset list give a software leaf only the life cycle root.'''
+        '''The specification gives conflicting descriptions of the root of a software leaf. The cascade list ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) gives a module reset two parents, the life cycle tree and the system tree. The description of the module reset ([Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology)) and the reset list give a software leaf only the life cycle root.'''
         '''The requirement on the system root follows [Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology), so its check waits on whether a software leaf follows the system root as well as the life cycle root.'''
       ]
       requirements: [
@@ -179,7 +195,7 @@
           kind: "spec"
           testpoint: "module_cascade"
           checks: ["software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)"]
-          why: '''The check compares each software leaf with the life cycle root of its domain at any time, and requires the leaf asserted while the root is asserted, whatever software writes. A leaf that waits for an edge of its clock, or that software keeps released, fails.'''
+          why: '''The check requires each software-controlled leaf to remain asserted whenever its domain's life cycle root is asserted, regardless of software writes or leaf clock edges. It detects both a delayed assertion and an incorrect software override of the root reset.'''
           milestone: "V2"
           priority: "2"
           security: false
@@ -194,7 +210,7 @@
           kind: "spec"
           testpoint: "module_cascade"
           checks: ["waits: software leaf follows system root"]
-          why: '''With the system root asserted alone, this requirement asks the software leaves to assert, and `REQ_LEAF_04` forbids it, since the leaf table builds every software leaf on the life cycle root. This check waits until the specification settles whether a software leaf follows the system root, and the leaf part's _leaf parent equals leaf table root_ leaves a software leaf with the system root alone out until then.'''
+          why: '''When only the system root is asserted, this requirement requires the software-controlled leaves to assert. The configured life cycle parent and `REQ_LEAF_04` prohibit assertion caused by the system root alone. Until the specification resolves that conflict, this check is deferred and _leaf parent equals leaf table root_ excludes this combination for software-controlled leaves.'''
           milestone: "V2"
           priority: "2"
           security: false
@@ -205,13 +221,13 @@
     {
       name: '''Leaf reset safeguards'''
       conditions: [
-        '''the shadowed leaves listed in the leaf table; countermeasure `LEAF.RST.SHADOW` ([rstmgr.hjson `countermeasures` LEAF.RST.SHADOW](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''The shadow reset requirements apply to the leaves marked as shadowed in the leaf table and verify countermeasure `LEAF.RST.SHADOW` ([rstmgr.hjson `countermeasures` LEAF.RST.SHADOW](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
         '''These requirements apply while scan mode is off. A reset is asserted when its value is 0.'''
         '''The reset consistency requirements apply while `SecCheck` is 1. This condition does not apply to shadow resets or reset-active indications.'''
-        '''Delays counted in leaf clock edges assume that clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
-        '''The consistency check of each leaf reset; countermeasure `LEAF.RST.BKGN_CHK` ([rstmgr.hjson `countermeasures` LEAF.RST.BKGN_CHK](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
-        '''The state of each consistency check; countermeasure `LEAF.FSM.SPARSE` ([rstmgr.hjson `countermeasures` LEAF.FSM.SPARSE](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
-        '''The reset-active indications for the alert handler.'''
+        '''A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
+        '''The per-leaf consistency checks implement countermeasure `LEAF.RST.BKGN_CHK` ([rstmgr.hjson `countermeasures` LEAF.RST.BKGN_CHK](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''Each consistency checker uses a sparse state encoding for countermeasure `LEAF.FSM.SPARSE` ([rstmgr.hjson `countermeasures` LEAF.FSM.SPARSE](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''The reset-active indications report each leaf reset to the alert handler.'''
         '''The specification says that every leaf reset has a consistency check ([Reset Consistency Checks](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-consistency-checks)). The checks on the four leaf resets of `lc_io_div4` wait on whether a fault on one of them must raise the consistency error.'''
       ]
       requirements: [
@@ -225,7 +241,7 @@
           kind: "spec"
           testpoint: "leaf_shadow"
           checks: ["shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)", "shadow fault leaves shadowed leaf released (assert_LeafShadow_ShadowFaultLeavesShadowedLeafReleased)", "shadowed fault leaves shadow leaf released (assert_LeafShadow_ShadowedFaultLeavesShadowLeafReleased)"]
-          why: '''The wiring check ties each of the four shadow leaves to the life cycle root of its domain, the clock of its shadowed leaf and its own bit of `resets`. A shadow bit that copies the shadowed leaf's output passes it and fails _shadowed fault leaves shadow leaf released_.'''
+          why: '''The wiring check compares each of the four shadow leaves with its expected life cycle root, leaf clock and output bit in `resets`. Wiring alone does not establish independence: a shadow output that copies its shadowed leaf can pass the wiring check, but must fail _shadowed fault leaves shadow leaf released_.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -241,7 +257,7 @@
           kind: "spec"
           testpoint: "leaf_shadow"
           checks: ["shadow fault leaves shadowed leaf released (assert_LeafShadow_ShadowFaultLeavesShadowedLeafReleased)"]
-          why: '''The proof frees the shadow leaf's output, so the leaf asserts while its root is released. The check requires the shadowed leaf to assert only with its root, so a shadowed leaf that follows that output fails it. A fault in logic that both leaves share is not covered: the fault location covered by the countermeasure remains an open question.'''
+          why: '''The proof frees the shadow leaf output so it can assert while the root remains released. The shadowed leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -256,7 +272,7 @@
           kind: "spec"
           testpoint: "leaf_shadow"
           checks: ["shadowed fault leaves shadow leaf released (assert_LeafShadow_ShadowedFaultLeavesShadowLeafReleased)"]
-          why: '''The proof frees the shadowed leaf's output, so the leaf asserts while its root is released. The check requires the shadow leaf to assert only with its root, so a shadow leaf that follows that output fails it. A fault in logic that both leaves share is not covered: the fault location covered by the countermeasure remains an open question.'''
+          why: '''The proof frees the shadowed leaf output so it can assert while the root remains released. The shadow leaf must remain released in that case. Faults in logic shared by both leaves are excluded because the fault location covered by the countermeasure remains unspecified.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -272,7 +288,7 @@
           kind: "spec"
           testpoint: "cnsty_fault"
           checks: ["waits: assertion without cause gives consistency error", "consistency error sets consistency error bit (assert_CnstyFault_ConsistencyErrorSetsConsistencyErrorBit)", "waits: every leaf output has its check", "waits: life cycle div4 leaves checked", "waits: fault after software resets detected"]
-          why: '''_Consistency error sets consistency error bit_ requires the bit after an error. _Assertion without cause gives consistency error_, _every leaf output has its check_, _life cycle div4 leaves checked_ and _fault after software resets detected_ wait on the value of the check timeout. _Life cycle div4 leaves checked_ also waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error, and _fault after software resets detected_ on whether a stored software request must stop counting as a cause.'''
+          why: '''The error propagation check requires a consistency error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. The detection checks remain blocked by the unspecified check timeout. Checking the four life cycle io_div4 outputs also requires a decision on whether faults on those outputs must raise the error. Detection after software resets additionally depends on when a stored software request must cease to count as a cause.'''
           milestone: "V2S"
           priority: "1"
           security: true
@@ -287,7 +303,7 @@
           kind: "spec"
           testpoint: "cnsty_no_false"
           checks: ["no consistency error from held requests (assert_CnstyNoFalse_NoConsistencyErrorFromHeldRequests)", "waits: no consistency error from free requests", "no consistency error bit without error (assert_CnstyNoFalse_NoConsistencyErrorBitWithoutError)", "no consistency error for following leaf (assert_CnstyNoFalse_NoConsistencyErrorForFollowingLeaf)", "checks watch their own leaf's causes (assert_CnstyNoFalse_ChecksWatchTheirOwnLeafsCauses)", "waits: software writes give no consistency error", "no consistency error from long holds (assert_CnstyNoFalse_NoConsistencyErrorFromLongHolds)"]
-          why: '''Without a software bit, the per-leaf check forbids an error in any root cycle and the bit needs an error (Follows from). With one, the result waits on how long software must hold a value of a software reset bit, and _no consistency error from long holds_ is weaker and closes nothing alone. whether software may raise a fatal alert after it has locked the alert test holds the free writes.'''
+          why: '''For a leaf without a software reset bit, the per-leaf check requires no consistency error during a reset sequence, and the register check prevents the error bit from being set without an error. For a software-controlled leaf, verification depends on the permitted timing of software writes. Checks that constrain the request hold time do not establish the unrestricted requirement. The unrestricted-write check also awaits clarification of whether software may raise a fatal alert after locking the alert test.'''
           milestone: "V2S"
           priority: "1"
           security: true
@@ -303,7 +319,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["consistency error bit sends its alert (assert_ErrorAlert_ConsistencyErrorBitSendsItsAlert)", "waits: consistency alert repeats within handshake pause"]
-          why: '''The first check requires a handshake of `fatal_cnsty_fault` within `ErrBound` edges after the bit rises and a new one after each handshake ends. A sender that never starts, or stops after one event, fails it. The pause bound waits on a specification question.'''
+          why: '''If `ERR_CODE.RESET_CONSISTENCY_ERR` rises with no handshake already in progress, the forward check requires a `fatal_cnsty_fault` handshake to start within `ErrBound` rising edges of `clk_i`. While the bit remains set, another handshake must start after each completed handshake, unless the reset manager's own reset asserts. Repetition assumes a running clock and a receiver that completes handshakes. A bound on the pause remains blocked by the undefined observation point for handshake completion.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -319,7 +335,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["consistency error bit is sticky (assert_ErrorAlert_ConsistencyErrorBitIsSticky)"]
-          why: '''The check compares the bit with 1 at every edge after it rose, until the reset manager's own reset asserts. A bit that a software write, or the end of the check's error, clears fails it.'''
+          why: '''The check requires `ERR_CODE.RESET_CONSISTENCY_ERR` to remain 1 at every rising edge of `clk_i` until the reset manager's own reset asserts. Neither a software write nor deassertion of the originating consistency error may clear it.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -336,7 +352,7 @@
           kind: "spec"
           testpoint: "cnsty_fsm"
           checks: ["waits: invalid check state gives FSM error", "FSM error sets FSM error bit (assert_CnstyFsm_FsmErrorSetsFsmErrorBit)"]
-          why: '''_Invalid check state gives FSM error_ frees the state and requires an FSM error after every value that is not a valid state, held for one edge or more, so a missed value fails it. It waits on which values are the valid states of a check. _FSM error sets FSM error bit_ requires that error to set the bit.'''
+          why: '''The state-fault check frees the consistency checker's state and requires an FSM error for every invalid value held for at least one rising edge of `clk_i`. That check awaits the definition of the valid state encodings. The separate propagation check requires the FSM error to set `ERR_CODE.FSM_ERR`.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -351,7 +367,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["FSM error bit sends its alert (assert_ErrorAlert_FsmErrorBitSendsItsAlert)", "waits: FSM alert repeats within handshake pause"]
-          why: '''The first check requires a handshake of `fatal_fault` within `ErrBound` edges after the bit rises and a new one after each handshake ends. A sender that never starts, or stops after one event, fails it. The pause bound waits on a specification question.'''
+          why: '''If `ERR_CODE.FSM_ERR` rises with no handshake already in progress, the forward check requires a `fatal_fault` handshake to start within `ErrBound` rising edges of `clk_i`. While the bit remains set, another handshake must start after each completed handshake, unless the reset manager's own reset asserts. Repetition assumes a running clock and a receiver that completes handshakes. A bound on the pause remains blocked by the undefined observation point for handshake completion.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -367,7 +383,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["FSM error bit is sticky (assert_ErrorAlert_FsmErrorBitIsSticky)"]
-          why: '''The check compares the bit with 1 at every edge after it rose, until the reset manager's own reset asserts. A bit that a software write, or the end of the check's error, clears fails it.'''
+          why: '''The check requires `ERR_CODE.FSM_ERR` to remain 1 at every rising edge of `clk_i` until the reset manager's own reset asserts. Neither a software write nor deassertion of the originating FSM error may clear it.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -383,7 +399,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["consistency error bit is sticky (assert_ErrorAlert_ConsistencyErrorBitIsSticky)", "waits: consistency alert repeats within handshake pause", "FSM error bit is sticky (assert_ErrorAlert_FsmErrorBitIsSticky)", "waits: FSM alert repeats within handshake pause", "consistency error bit sends its alert (assert_ErrorAlert_ConsistencyErrorBitSendsItsAlert)", "FSM error bit sends its alert (assert_ErrorAlert_FsmErrorBitSendsItsAlert)"]
-          why: '''The stable checks keep each bit at 1 until the reset manager's own reset, and the forward checks require a new handshake after each one ends while the bit is 1. An alert that stops fails a forward check, and a bit that clears fails a stable check. The pause bound waits on a specification question.'''
+          why: '''The retention checks require each error bit to remain set until the reset manager's own reset. While its bit remains set, the corresponding alert check requires another handshake after each completed handshake. The repeated-handshake checks assume a running `clk_i` and a receiver that completes each handshake. A bound on the pause between handshakes remains blocked by the undefined observation point for handshake completion.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -399,7 +415,7 @@
           kind: "spec"
           testpoint: "cnsty_fsm"
           checks: ["waits: no FSM error from valid states", "no FSM error without state fault (assert_CnstyFsm_NoFsmErrorWithoutStateFault)", "no FSM error bit without error (assert_CnstyFsm_NoFsmErrorBitWithoutError)"]
-          why: '''_No FSM error without state fault_ forbids any FSM error with no state fault. _No FSM error from valid states_ allows an error only after an invalid value, with the state free, and it waits on which values are the valid states of a check. _No FSM error bit without error_ allows the bit only after an FSM error. An error for a valid state fails the checks on the state.'''
+          why: '''With no injected state fault, _no FSM error without state fault_ requires no FSM error. A separate check allows an error only after an invalid state value when the state is free; that check awaits the definition of valid state encodings. The register check prevents `ERR_CODE.FSM_ERR` from being set without an FSM error.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -415,7 +431,7 @@
           kind: "spec"
           testpoint: "cnsty_fault"
           checks: ["waits: unfollowed root gives consistency error", "consistency error sets consistency error bit (assert_CnstyFault_ConsistencyErrorSetsConsistencyErrorBit)", "waits: every leaf output has its check", "waits: life cycle div4 leaves checked"]
-          why: '''_Unfollowed root gives consistency error_ keeps the freed leaf released after its root asserts and requires the error, and _consistency error sets consistency error bit_ requires the bit. _Unfollowed root gives consistency error_, _every leaf output has its check_ and _life cycle div4 leaves checked_ wait on the value of the check timeout. _Life cycle div4 leaves checked_ also waits on whether a fault on a life cycle io_div4 leaf must raise the consistency error.'''
+          why: '''The fault-injection check holds a leaf output released after its root asserts and requires a consistency error. A separate check requires that error to set `ERR_CODE.RESET_CONSISTENCY_ERR`. Detection and per-output connectivity checks await the check timeout. The four life cycle io_div4 outputs also require clarification of whether faults on them must raise the error.'''
           milestone: "V2S"
           priority: "1"
           security: true
@@ -430,7 +446,7 @@
           kind: "spec"
           testpoint: "rst_en"
           checks: ["indication equals MuBi4True while leaf asserted (assert_RstEn_IndicationEqualsMuBi4TrueWhileLeafAsserted)", "leaf drives its own indication field (assert_RstEn_LeafDrivesItsOwnIndicationField)"]
-          why: '''The check compares the indication with MuBi4True in every step in which the leaf is asserted, the step of an assertion with no clock edge included. An indication that turns MuBi4True later than its leaf fails it.'''
+          why: '''The indication must equal MuBi4True in every step in which its leaf is asserted, including an assertion without a clock edge. The wiring check confirms that the observed indication belongs to that leaf.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -446,7 +462,7 @@
           kind: "spec"
           testpoint: "rst_en"
           checks: ["waits: indication turns MuBi4False after leaf release", "leaf drives its own indication field (assert_RstEn_LeafDrivesItsOwnIndicationField)"]
-          why: '''The check *indication turns MuBi4False after leaf release* counts the leaf clock edges after the release and requires MuBi4False after `IndicationDelay` of them, so an indication that stays MuBi4True fails it. It waits on the value of `IndicationDelay`. The wiring check only ties the indication to its leaf.'''
+          why: '''The timing check counts rising leaf clock edges after release and requires the indication to become MuBi4False within `IndicationDelay` edges. It cannot be completed until the value of `IndicationDelay` is specified. The wiring check establishes which leaf drives the indication, but does not establish its release latency.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -461,7 +477,7 @@
           kind: "spec"
           testpoint: "rst_en"
           checks: ["indication stays MuBi4False while leaf released (assert_RstEn_IndicationStaysMuBi4FalseWhileLeafReleased)", "leaf drives its own indication field (assert_RstEn_LeafDrivesItsOwnIndicationField)"]
-          why: '''The check requires the indication to keep MuBi4False until the leaf asserts again. An indication that changes while the leaf stays released fails it.'''
+          why: '''Once the indication becomes MuBi4False, the check requires it to remain MuBi4False until the leaf asserts again. A change to any other value while the leaf remains released violates the requirement.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -477,7 +493,7 @@
           kind: "spec"
           testpoint: "rst_en"
           checks: ["indication is MuBi4True or MuBi4False (assert_RstEn_IndicationIsMuBi4TrueOrMuBi4False)", "leaf drives its own indication field (assert_RstEn_LeafDrivesItsOwnIndicationField)"]
-          why: '''The check compares the indication with the two values in every step, before the bound of `IndicationDelay` too. An indication that passes through another value while it changes fails it.'''
+          why: '''The check requires a valid MuBi4True or MuBi4False value in every step, including the interval before `IndicationDelay` expires. An intermediate invalid encoding violates the requirement even if the indication later reaches the correct value.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -488,13 +504,13 @@
     {
       name: '''Reset trees'''
       conditions: [
-        '''the two power-on inputs and every leaf reset.'''
+        '''The reset-tree requirements apply to both power-on inputs and every leaf reset.'''
         '''These requirements apply while scan mode is off, for each leaf and power domain listed in the leaf table. A reset is asserted when its value is 0.'''
-        '''Clock-counted delays assume the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
+        '''A delay measured in leaf clock edges assumes that the leaf clock runs. An assertion or release without a specified cycle count is required once the clocks it needs have run long enough.'''
         '''The software reset index `i` ranges from 0 to `NumSwResets` - 1.'''
-        '''Two places of the specification disagree on which tree a non-debug-module reset request asserts outside the states PROD and PROD_END. The table of reset requests ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)) gives the life cycle tree, and the note below it ([Reset Information](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-information)) gives the system tree.'''
+        '''The specification gives conflicting descriptions of which tree a non-debug-module reset request asserts outside the states PROD and PROD_END. The table of reset requests ([Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary)) gives the life cycle tree, and the note below it ([Reset Information](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-information)) gives the system tree.'''
         '''The requirements on a non-debug-module reset request follow [Summary](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#summary), so their checks wait on which tree such a request asserts.'''
-        '''Two places of the specification disagree on which blocks software can reset. [Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets) and [Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology) name `spi_device`, `usbdev`, `spi_host` and `i2c`, and the reset list also marks `i3c0` and `i3c1` ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
+        '''The specification gives conflicting descriptions of which blocks software can reset. [Software Controlled Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#software-controlled-resets) and [Reset Topology](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#reset-topology) name `spi_device`, `usbdev`, `spi_host` and `i2c`, and the reset list also marks `i3c0` and `i3c1` ([top_earlgrey.hjson `resets.nodes`](hw/top_earlgrey/data/top_earlgrey.hjson)).'''
         '''The requirements follow the reset list, because the specification says that the system decides how many leaf resets there are ([Output Leaf Resets](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#output-leaf-resets)).'''
       ]
       requirements: [
@@ -508,7 +524,7 @@
           kind: "spec"
           testpoint: "por_assert"
           checks: ["AON input 0 asserts POR root (assert_PorAssert_AonInput0AssertsPorRoot)", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The checks require the POR root, the power-on reset of the Main domain and both roots of each domain to be asserted while the AON input is 0, with no clock edge. Each leaf is asserted while its root is, so a design that waits for a clock edge or leaves one root released fails.'''
+          why: '''The checks require the POR root, the Main domain's power-on reset and both roots in each domain to be asserted whenever the AON power-on input is 0, without waiting for a clock edge. The leaf checks then require each leaf to be asserted with its root. Together, these checks detect an omitted reset or a clock-dependent assertion anywhere along the reset path.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -524,7 +540,7 @@
           kind: "spec"
           testpoint: "por_release"
           checks: ["POR root holds for stretch count (assert_PorRelease_PorRootHoldsForStretchCount)", "waits: POR release counts the filter stages", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check fails a POR root released before `PorStretchCount` AON clock edges have passed since the last 0. Each leaf is asserted while its root is. The bound with the filter stages waits on whether the earliest release of the POR root counts the filter stages.'''
+          why: '''The stretch check prohibits POR root release before `PorStretchCount` consecutive AON clock edges have elapsed since the input last returned to 1. Downstream roots and leaves must remain asserted while their parents are asserted. Whether the earliest release must also include the filter stages remains a specification question.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -540,7 +556,7 @@
           kind: "spec"
           testpoint: "por_assert"
           checks: ["AON input 0 asserts POR root (assert_PorAssert_AonInput0AssertsPorRoot)", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: POR leaves assert despite stuck select"]
-          why: '''The checks hold at every moment, so a 0 shorter than one AON clock period asserts every root again. A design that filters out a short 0 fails. A fault on the scan select waits on whether a stuck scan select of a root is within the scan countermeasure.'''
+          why: '''The checks require every root to reassert even when the AON input is 0 for less than one AON clock period. Filtering out that interval would violate the requirement. Fault injection at a root's scan select remains blocked by the question of whether the scan countermeasure covers a stuck select.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -555,7 +571,7 @@
           kind: "spec"
           testpoint: "por_release"
           checks: ["POR root holds for stretch count (assert_PorRelease_PorRootHoldsForStretchCount)", "waits: POR release counts the filter stages", "Main power-on reset follows POR root (assert_PorMain_MainPowerOnResetFollowsPorRoot)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''A 0 of any length, also one between two AON clock edges, sets the count back to 0, so a design that counts through a short 0 releases early and fails. The bound with the filter stages waits until the specification settles whether the earliest release of the POR root counts the filter stages.'''
+          why: '''The stretch interval restarts after every interval with the AON input at 0, including one entirely between AON clock edges. A design that continues counting through that interval could release early and fail the check. Whether the release bound must also include the filter stages remains unspecified.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -570,7 +586,7 @@
           kind: "spec"
           testpoint: "por_release"
           checks: ["POR root eventually releases (assert_PorRelease_PorRootEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check requires the POR root to release while the input stays 1 and the AON clock runs. A POR leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after the POR root. A POR root that stays asserted forever fails.'''
+          why: '''With the AON input held at 1 and the AON clock running, the POR root must eventually release. Each POR leaf has no software reset request, so it must then release within `SecMaxSyncDelay` rising edges of its own clock. The root and leaf checks together exclude a reset that remains asserted indefinitely under these conditions.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -586,7 +602,7 @@
           kind: "spec"
           testpoint: "por_main"
           checks: ["Main input 0 asserts power-on reset (assert_PorMain_MainInput0AssertsPowerOnReset)", "power-on reset asserts both roots (assert_RootAssert_PowerOnResetAssertsBothRoots)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The checks require the power-on reset of the Main domain, and with it both roots of the Main domain, to be asserted at any time the Main input is 0. Every leaf of the Main domain has one of these roots and is asserted while it is asserted.'''
+          why: '''Whenever the Main power-on input is 0, the checks require the Main domain's power-on reset and both of its roots to be asserted. Every Main-domain leaf has one of those roots and must remain asserted with it.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -598,10 +614,10 @@
           source: [
             '''[POR Reset Tree](hw/top_earlgrey/ip_autogen/rstmgr/doc/theory_of_operation.md#por-reset-tree)'''
           ]
-          kind: "RTL"
+          kind: "spec silent"
           testpoint: "por_main"
           checks: ["Main power-on reset eventually releases (assert_PorMain_MainPowerOnResetEventuallyReleases)", "waits: Main power-on reset releases after input"]
-          why: '''With the Main input 1 throughout, the first check requires the power-on reset of the Main domain to release after the POR root, so a domain held forever fails. The second check waits until the specification settles when the Main power-on input releases its domain.'''
+          why: '''When the Main input remains 1 throughout the run, the first check requires the Main domain's power-on reset to release after the POR root. This excludes a domain that remains in reset indefinitely. The separate case in which the Main input returns from 0 to 1 awaits a specified release rule.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -617,7 +633,7 @@
           kind: "spec"
           testpoint: "por_assert"
           checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The check fails a POR root that goes from released to asserted while the AON input is 1. A POR leaf has no software request and asserts only with its root, so a POR leaf that asserts on the Main input or on a request fails.'''
+          why: '''The root check prohibits a released POR root from asserting while the AON input remains 1. POR leaves have no software requests and can assert only with their root. These checks therefore exclude a POR leaf reset caused by the Main power-on input or a power-manager request.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -634,7 +650,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: requested leaves assert despite stuck select", "waits: life cycle root is reported"]
-          why: '''The first check requires the life cycle root of the domain to assert while the request stays raised and the io_div4 clock inputs run. Each life cycle leaf of the domain is asserted while that root is, so a design that ignores the request, or answers it in the other domain, fails. The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.'''
+          why: '''With the domain's life cycle request held asserted and the io_div4 clock inputs running, the root check requires its life cycle root to assert. Each life cycle leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -649,7 +665,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["life cycle root holds while requested (assert_RootAssert_LifeCycleRootHoldsWhileRequested)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check fails a life cycle root that releases while the request of its domain is still raised. Each life cycle leaf of the domain is asserted while that root is, so it stays asserted too.'''
+          why: '''Once asserted, the life cycle root must remain asserted while its domain's request remains raised. Each life cycle leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -664,7 +680,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "only inputs assert Main power-on reset (assert_PorMain_OnlyInputsAssertMainPowerOnReset)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: root upset asserts no leaf"]
-          why: '''The first checks fail a life cycle root that asserts while the power-on reset of its domain is released and no life cycle request of its domain was raised since the root last released. A life cycle leaf asserts only with its root. The check under an upset of a root waits until the specification settles whether a fault on a root is within what the consistency checks guard against.'''
+          why: '''The root check prohibits life cycle-root assertion while the domain's power-on reset is released and no life cycle request has occurred since the root last released. Each life cycle leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -680,7 +696,7 @@
           kind: "spec"
           testpoint: "root_release"
           checks: ["life cycle root eventually releases (assert_RootRelease_LifeCycleRootEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check requires the life cycle root to release while the request stays cleared, the power-on reset stays released and the io_div4 clock inputs run. A life cycle leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after its root.'''
+          why: '''With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the life cycle root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -693,10 +709,10 @@
             '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
             '''[Fast Clock Domain FSM](hw/top_earlgrey/ip_autogen/pwrmgr/doc/theory_of_operation.md#fast-clock-domain-fsm)'''
           ]
-          kind: "RTL"
+          kind: "spec silent"
           testpoint: "root_report"
           checks: ["waits: life cycle root is reported"]
-          why: '''No specification gives the content of the report, so the check waits until the specification settles what the reset manager reports to the power manager. The check then compares the report of each domain with its life cycle root.'''
+          why: '''The report format and meaning are unspecified, so this check remains deferred. Once the specification defines them, the check will compare each domain's report with its life cycle root. The requirement records the proposed relationship, not behavior established from RTL.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -712,7 +728,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: requested leaves assert despite stuck select", "waits: system root is reported"]
-          why: '''The first check requires the system root of the domain to assert while the request stays raised and the io_div4 clock inputs run. Each system leaf of the domain is asserted while that root is. The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.'''
+          why: '''With the domain's system request held asserted and the io_div4 clock inputs running, the root check requires its system root to assert. Each system leaf must be asserted with that root. Fault injection at a stuck scan select awaits clarification of the scan countermeasure's scope.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -727,7 +743,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["system root holds while requested (assert_RootAssert_SystemRootHoldsWhileRequested)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check fails a system root that releases while the request of its domain is still raised. Each system leaf of the domain is asserted while that root is.'''
+          why: '''Once asserted, the system root must remain asserted while its domain's request remains raised. Each system leaf must remain asserted with that root, so neither a premature root release nor a premature leaf release is permitted.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -744,7 +760,7 @@
           kind: "spec"
           testpoint: "root_assert"
           checks: ["unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "only inputs assert Main power-on reset (assert_PorMain_OnlyInputsAssertMainPowerOnReset)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: root upset asserts no leaf"]
-          why: '''The first checks fail a system root that asserts while the power-on reset of its domain is released and no system request of its domain was raised since the root last released. A system leaf asserts only with its root. The check under an upset of a root waits until the specification settles whether a fault on a root is within what the consistency checks guard against.'''
+          why: '''The root check prohibits system-root assertion while the domain's power-on reset is released and no system request has occurred since the root last released. Each system leaf may assert only with its root. Fault injection at a root awaits clarification of whether the consistency countermeasure covers that fault.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -759,7 +775,7 @@
           kind: "spec"
           testpoint: "root_release"
           checks: ["system root eventually releases (assert_RootRelease_SystemRootEventuallyReleases)", "leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The first check requires the system root to release while the request stays cleared, the power-on reset stays released and the io_div4 clock inputs run. A system leaf has no software request, so it releases within `SecMaxSyncDelay` edges of its leaf clock after its root.'''
+          why: '''With the request held cleared, the domain's power-on reset released and the io_div4 clock inputs running, the system root must eventually release. Its leaves have no software requests, so each must then release within `SecMaxSyncDelay` rising edges of its own clock.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -771,10 +787,10 @@
           source: [
             '''[Inter-Module Signals](hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md#inter-module-signals)'''
           ]
-          kind: "RTL"
+          kind: "spec silent"
           testpoint: "root_report"
           checks: ["waits: system root is reported"]
-          why: '''No specification gives the content of the report, so the check waits until the specification settles what the reset manager reports to the power manager. The check then compares the report of each domain with its system root.'''
+          why: '''The report format and meaning are unspecified, so this check remains deferred. Once the specification defines them, the check will compare each domain's report with its system root. The requirement records the proposed relationship, not behavior established from RTL.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -790,7 +806,7 @@
           kind: "spec"
           testpoint: "leaf_assert"
           checks: ["leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
-          why: '''The first check compares the leaf with its parent input in every step, also with no clock edge, so a leaf that waits for a clock edge fails it. The wiring checks make the parent input the root of the leaf table and the leaf its own bit of `resets`, for the shadow leaves too.'''
+          why: '''The leaf check requires the output to be asserted whenever its parent input is asserted, including steps without a leaf clock edge. Wiring checks compare the parent input with the configured root and the leaf output with its assigned bit of `resets`. The same checks apply to shadow leaves.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -805,7 +821,7 @@
           kind: "spec"
           testpoint: "leaf_release"
           checks: ["leaf release waits for clock edge (assert_LeafRelease_LeafReleaseWaitsForClockEdge)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
-          why: '''The check allows a release only in a step in which the leaf clock rises, after the step of the root release. A leaf that releases with its root, or with no edge of its clock, fails it. The wiring checks make that clock the leaf clock of the table.'''
+          why: '''The release check permits deassertion only on a rising leaf clock edge after the step in which the root releases. It rejects both simultaneous root and leaf release and release without a leaf clock edge. Wiring checks confirm that the observed clock is the configured leaf clock.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -821,7 +837,7 @@
           kind: "spec"
           testpoint: "leaf_release"
           checks: ["leaf releases within the sync delay (assert_LeafRelease_LeafReleasesWithinTheSyncDelay)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
-          why: '''The check counts the rising edges of the leaf clock after the root and the software request have both released. It requires the leaf released after `SecMaxSyncDelay` of them, so a leaf that stays asserted longer fails it.'''
+          why: '''The check counts rising leaf clock edges after the root and software request have both released. The leaf must be released by the end of `SecMaxSyncDelay` edges; remaining asserted beyond that bound violates the requirement.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -836,7 +852,7 @@
           kind: "spec"
           testpoint: "leaf_assert"
           checks: ["leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "shadow leaf wired as shadowed leaf (assert_LeafShadow_ShadowLeafWiredAsShadowedLeaf)"]
-          why: '''The check lets the leaf assert only with its parent input asserted or a recent software request, so a leaf that asserts with neither cause fails it. The wiring check excludes a software leaf with the system root alone, which waits on whether a software leaf follows the system root.'''
+          why: '''The leaf may assert only while its parent input is asserted or a software request is recent. A recent request is asserted now, or has been released for fewer than `SecMaxSyncDelay` rising leaf clock edges. The wiring check excludes software-controlled leaves when only the system root is asserted, pending resolution of whether that root must reset them.'''
           milestone: "V1"
           priority: "1"
           security: true
@@ -852,7 +868,7 @@
           kind: "spec"
           testpoint: "power_domains"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "life cycle root holds while requested (assert_RootAssert_LifeCycleRootHoldsWhileRequested)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "system root holds while requested (assert_RootAssert_SystemRootHoldsWhileRequested)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''Every leaf of the Main domain is a life cycle, system or software leaf. The checks require both roots of Main to assert and stay asserted while their requests stay raised. Each software leaf is asserted while its life cycle root is, and every other leaf while its root is.'''
+          why: '''Every Main-domain leaf is a life cycle, system or software-controlled leaf. The root checks require both Main roots to assert and remain asserted while their requests remain raised. Each software-controlled leaf must be asserted with its life cycle root, and each other leaf with its configured root.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -868,7 +884,7 @@
           kind: "spec"
           testpoint: "power_domains"
           checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''A leaf of the AON domain has the POR root or an AON root, no software request, and asserts only with its root. The checks fail the POR root if it asserts while the AON input is 1, and an AON root if it asserts on the Main power-on input or on a request for the Main domain.'''
+          why: '''Every AON-domain leaf has either the POR root or an AON-domain root, has no software request, and can assert only with its root. The root checks exclude POR assertion while the AON input remains 1 and AON root assertion caused solely by the Main power-on input or a request for the Main domain.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -884,7 +900,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software request asserts its leaf (assert_LeafSwRst_SoftwareRequestAssertsItsLeaf)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
-          why: '''The check requires the leaf asserted once the request has stayed asserted for `SecMaxSyncDelay` leaf clock edges, so a leaf that ignores or delays its request fails it. Wiring checks make the request bit `i` at 0 and the clock the leaf clock. The leaf run assumes contract C1.'''
+          why: '''The leaf check requires assertion once the software request has remained asserted for `SecMaxSyncDelay` rising leaf clock edges. Wiring checks confirm the request's connection to bit `i` of `SW_RST_CTRL_N` and the configured leaf clock. The leaf proof assumes the software-request timing contract C1, which the top-level _request changes only on register clock_ check must prove.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -899,7 +915,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["leaf held while software request holds (assert_LeafSwRst_LeafHeldWhileSoftwareRequestHolds)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
-          why: '''The check requires a leaf that is asserted while its request is asserted to stay asserted until the request releases. A leaf that releases while the bit is still 0 fails it. The leaf run assumes contract C1, which _request changes only on register clock_ proves.'''
+          why: '''Once both the leaf and its software request are asserted, the leaf must remain asserted until the request releases. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -914,7 +930,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software leaf releases within sync delay (assert_LeafSwRst_SoftwareLeafReleasesWithinSyncDelay)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
-          why: '''The check counts leaf clock edges after the request releases, with the root released, and requires the leaf released after `SecMaxSyncDelay` of them. A leaf asserted longer fails it. The leaf run assumes contract C1, which _request changes only on register clock_ proves.'''
+          why: '''With the root released, the check counts rising leaf clock edges after the software request releases. The leaf must release within `SecMaxSyncDelay` edges. The leaf proof assumes the software-request timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -930,7 +946,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)"]
-          why: '''The wiring check gives bit `i` to one leaf only, and the leaf check lets a leaf assert only with its own root or its own request. A bit that also asserts another leaf fails one of the two.'''
+          why: '''The wiring check requires bit `i` to control only its assigned leaf, and the leaf check allows assertion only from that leaf's own root or software request. An unintended reset of another leaf violates at least one of these checks.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -947,7 +963,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)"]
-          why: '''The check compares the software request of every leaf with the leaf table: the ten marked leaves take a bit, and every other leaf takes none. A design that gives a bit to another leaf, or none to a marked leaf, fails it.'''
+          why: '''The wiring check compares every leaf's software-request connection with the leaf table. Each of the ten software-controlled leaves must receive its assigned bit; all other leaves must have no software request. A missing or unexpected connection violates the check.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -963,7 +979,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)"]
-          why: '''The check ties bit `i` to the `i`-th marked leaf in the order of the leaf table. Two bits that are swapped fail it.'''
+          why: '''The wiring check compares the connection of bit `i` with the `i`-th software-controlled leaf in reset-list order. Swapping two software reset bits therefore violates the check.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -979,7 +995,7 @@
           kind: "spec"
           testpoint: "sw_rst_lock"
           checks: ["locked software bit keeps its value (assert_SwRstLock_LockedSoftwareBitKeepsItsValue)", "waits: locked bit keeps value after upset"]
-          why: '''The check compares the held bit before and after each write while its lock bit is 0. A locked bit that takes the write fails it. The check under an upset waits until the specification settles whether a lock bit must resist one upset.'''
+          why: '''While a lock bit is 0, the corresponding control bit must retain its value across every software write. A separate fault-injection check awaits clarification of whether the lock must resist a single upset.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -994,7 +1010,7 @@
           kind: "spec"
           testpoint: "sw_rst_ctrl"
           checks: ["unlocked software bit takes written value (assert_SwRstCtrl_UnlockedSoftwareBitTakesWrittenValue)"]
-          why: '''The check compares the held bit with the bit that the testbench's copy of the write carries. A bit that keeps its old value, or takes another bit of the write, fails it.'''
+          why: '''The check compares the stored control bit with the corresponding write-data bit recorded by the testbench. An unlocked bit that retains its old value or captures a different bit violates the check.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1010,7 +1026,7 @@
           kind: "spec"
           testpoint: "sw_rst_lock"
           checks: ["write of 0 clears lock bit (assert_SwRstLock_WriteOf0ClearsLockBit)"]
-          why: '''The check requires the lock bit to be 0 after each write that carries 0 in it. A lock that software cannot close fails it.'''
+          why: '''After a software write with 0 in the selected position, the corresponding lock bit must be 0. This checks that software can disable further writes to the control bit.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1026,7 +1042,7 @@
           kind: "spec"
           testpoint: "sw_rst_lock"
           checks: ["lock bit changes only by clearing (assert_SwRstLock_LockBitChangesOnlyByClearing)"]
-          why: '''The check allows the lock bit to change only on a write of 0 to it. A write of 1 that reopens a closed lock fails it.'''
+          why: '''A software write of 1 must leave the lock bit unchanged. In particular, it must not set a cleared lock bit and re-enable writes to the control bit.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1043,7 +1059,7 @@
           kind: "spec"
           testpoint: "sw_rst_ctrl"
           checks: ["unlocked software bit takes written value (assert_SwRstCtrl_UnlockedSoftwareBitTakesWrittenValue)"]
-          why: '''The check holds for bit `i` whatever the other lock bits hold. A lock bit that also locks another bit of `SW_RST_CTRL_N` makes that bit refuse a write and fails it.'''
+          why: '''The write check for bit `i` applies regardless of the values of the other lock bits. If clearing another lock bit incorrectly prevents this write, the control bit will differ from the expected write value.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1059,7 +1075,7 @@
           kind: "spec"
           testpoint: "sw_rst_ctrl"
           checks: ["software bit equals 1 after reset (assert_SwRstCtrl_SoftwareBitEquals1AfterReset)"]
-          why: '''The check compares each bit with 1 in the first step after the reset. A bit that resets to 0 holds its leaf in reset and fails it.'''
+          why: '''The check compares every control bit with 1 in the first step after the reset manager's own reset. A bit that instead resets to 0 would request a software reset of its leaf and violate the check.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1075,7 +1091,7 @@
           kind: "spec"
           testpoint: "sw_rst_lock"
           checks: ["lock bit equals 1 after reset (assert_SwRstLock_LockBitEquals1AfterReset)"]
-          why: '''The check compares each lock bit with 1 in the first step after the reset. A lock that starts closed fails it.'''
+          why: '''The check compares every lock bit with 1 in the first step after the reset manager's own reset. A cleared bit would incorrectly prevent software from writing the corresponding control bit.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1091,7 +1107,7 @@
           kind: "spec"
           testpoint: "sw_rst_ctrl"
           checks: ["software bit changes only on write (assert_SwRstCtrl_SoftwareBitChangesOnlyOnWrite)"]
-          why: '''The check allows a change only at an edge that takes a software write or under the reset manager's own reset. A bit that a root, a leaf or a request on `pwr` changes fails it.'''
+          why: '''Outside the reset manager's own reset, the check permits a control-bit change only at an edge that accepts a software write. A change caused by a root reset, leaf reset or power-manager request violates this rule.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1107,7 +1123,7 @@
           kind: "spec"
           testpoint: "sw_rst_lock"
           checks: ["lock bit changes only by clearing (assert_SwRstLock_LockBitChangesOnlyByClearing)"]
-          why: '''The check allows a change only at an edge that takes a software write of 0 or under the reset manager's own reset. A lock bit that hardware sets or clears fails it.'''
+          why: '''Outside the reset manager's own reset, the check permits a lock-bit change only at an edge that accepts a software write of 0. Hardware must neither set nor clear the bit in other circumstances.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1122,7 +1138,7 @@
           kind: "spec"
           testpoint: "sw_rst_blocks"
           checks: ["Reviews of the top"]
-          why: '''No port of the reset manager shows the registers of a block behind a software leaf. The owners of the top check the block behind each of the ten software leaves for configuration register lockdown.'''
+          why: '''The reset manager's ports do not expose the configuration registers of the blocks it resets. The top-level owners must therefore review each of the ten software-resettable blocks for configuration register lockdown.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1137,7 +1153,7 @@
           kind: "spec"
           testpoint: "sw_rst_blocks"
           checks: ["Reviews of the top"]
-          why: '''The owners of the top check the block behind each of the ten software leaves for secret data. Where a block operates on keys, they check that a software reset makes them unusable until an initialization routine runs.'''
+          why: '''The top-level owners must review each of the ten software-resettable blocks for secret data. If a block operates on keys, the review must establish that software reset makes those keys unusable until an initialization routine runs.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1152,7 +1168,7 @@
           kind: "spec"
           testpoint: "sw_rst_blocks"
           checks: ["Reviews of the top"]
-          why: '''The owners of the top check that no block behind the ten software leaves can alter software's perception of time or its general control flow, as a timer or an interrupt aggregator can.'''
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none can alter software's perception of time or its general control flow, as a timer or interrupt aggregator can.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1167,7 +1183,7 @@
           kind: "spec"
           testpoint: "sw_rst_blocks"
           checks: ["Reviews of the top"]
-          why: '''The owners of the top check that no block behind the ten software leaves contains a sensor function for security.'''
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none contains a security sensor function.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1182,7 +1198,7 @@
           kind: "spec"
           testpoint: "sw_rst_blocks"
           checks: ["Reviews of the top"]
-          why: '''The owners of the top check that no block behind the ten software leaves controls life cycle or a related function.'''
+          why: '''The top-level owners must review each of the ten software-resettable blocks to establish that none controls life cycle or a related function.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1197,7 +1213,7 @@
           kind: "spec"
           testpoint: "leaf_sw_rst"
           checks: ["software release waits for clock edge (assert_LeafSwRst_SoftwareReleaseWaitsForClockEdge)", "software bit drives only its leaf (assert_LeafSwRst_SoftwareBitDrivesOnlyItsLeaf)", "leaf clock equals leaf table clock (assert_LeafRelease_LeafClockEqualsLeafTableClock)", "request changes only on register clock (assert_LeafSwRst_RequestChangesOnlyOnRegisterClock)"]
-          why: '''The check allows a release only at a rising leaf clock edge in a step after the request released. A leaf that releases in the step of the write, or with no edge of its clock, fails it. The leaf run assumes contract C1, which _request changes only on register clock_ proves.'''
+          why: '''The release check permits deassertion only at a rising leaf clock edge in a step after the software request releases. It rejects release in the write's step or without a leaf clock edge. The leaf proof assumes timing contract C1, which _request changes only on register clock_ must prove at the top level.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1212,7 +1228,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: life cycle root is reported", "waits: system root is reported"]
-          why: '''For these requests the power manager raises the life cycle and system requests of every power domain. The checks then require every life cycle and system root to assert, each software leaf to be asserted while its life cycle root is, and every other leaf while its root is. The requirement stays open until the specification settles what the reset manager reports to the power manager, since the rule that the power manager holds a request until the root asserts is its premise.'''
+          why: '''For these reset types, the power-manager premise requires life cycle and system requests for every power domain. The root checks then require both trees to assert, and the leaf checks require each leaf to follow its configured root. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1228,7 +1244,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The checks give the same result as for `REQ_SUM_01`. The requirement stays open until the specification settles which tree a non-debug-module reset request asserts.'''
+          why: '''With both requests raised in every power domain, the root checks require the life cycle and system roots to assert. The leaf checks then require all life cycle, system and software-controlled leaves to assert with their roots. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1244,7 +1260,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''The checks require every life cycle root to assert, each software leaf to be asserted while its life cycle root is, and each life cycle leaf while its root is. The requirement stays open until the specification settles which tree a non-debug-module reset request asserts.'''
+          why: '''The root checks require each requested life cycle root to assert. The leaf checks then require its life cycle and software-controlled leaves to assert. The requirement remains open pending clarification of which reset tree a non-debug-module request must assert.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1260,7 +1276,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''With no system request and the power-on reset of its domain released, the first check fails a system root that asserts. A system leaf has no software request and asserts only with its root. The requirement stays open until the specification settles which tree a non-debug-module reset request asserts, and, in the Main domain, until the specification settles when the Main power-on input releases its domain.'''
+          why: '''With no system request and the domain's power-on reset released, the root check prohibits system-root assertion. System leaves have no software request and may assert only with their roots. Completion awaits clarification of the tree selected by a non-debug-module request and, for Main, the power-on reset release rule.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1275,7 +1291,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["life cycle request asserts its root (assert_RootAssert_LifeCycleRequestAssertsItsRoot)", "system request asserts system root (assert_RootAssert_SystemRequestAssertsSystemRoot)", "software leaf follows life cycle root (assert_ModuleCascade_SoftwareLeafFollowsLifeCycleRoot)", "leaf asserted while root asserted (assert_LeafAssert_LeafAssertedWhileRootAsserted)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)", "waits: life cycle root is reported", "waits: system root is reported"]
-          why: '''Such a low power entry raises both requests of the Main domain. The checks then require both roots of the Main domain to assert, each software leaf to be asserted while its life cycle root is, and every other leaf of Main while its root is. The requirement stays open until the specification settles what the reset manager reports to the power manager, since the rule that the power manager holds a request until the root asserts is its premise.'''
+          why: '''The power-manager premise requires both Main-domain reset requests during deep-sleep entry. Root and leaf checks then require all Main-domain leaves to assert with their roots. Completion remains blocked by the unspecified reset report: the premise requires the power manager to hold its request until the corresponding root is reported asserted.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1290,7 +1306,7 @@
           kind: "spec"
           testpoint: "reset_requests"
           checks: ["only AON input asserts POR root (assert_PorAssert_OnlyAonInputAssertsPorRoot)", "unrequested life cycle root stays released (assert_RootAssert_UnrequestedLifeCycleRootStaysReleased)", "unrequested system root stays released (assert_RootAssert_UnrequestedSystemRootStaysReleased)", "leaf assertion needs root or request (assert_LeafAssert_LeafAssertionNeedsRootOrRequest)", "leaf parent equals leaf table root (assert_LeafAssert_LeafParentEqualsLeafTableRoot)", "leaf drives its own output bit (assert_LeafAssert_LeafDrivesItsOwnOutputBit)"]
-          why: '''Such a low power entry raises no request of the AON domain. The checks keep the POR root released while the AON input is 1, and both AON roots released. An AON leaf asserts only with its root.'''
+          why: '''The power-manager premise requires no AON-domain request during this low-power entry. With the AON power-on reset released, the root checks keep the POR and AON-domain roots released. AON leaves have no software request and may assert only with those roots.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1301,7 +1317,7 @@
     {
       name: '''Scan mode'''
       conditions: [
-        '''the inputs `scanmode_i` and `scan_rst_ni`; countermeasure `SCAN.INTERSIG.MUBI` ([rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
+        '''The scan requirements apply to `scanmode_i` and `scan_rst_ni` and address countermeasure `SCAN.INTERSIG.MUBI` ([rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)).'''
         '''The keys `scan` and `scan_reset` of the register description give the reset manager these inputs ([Configuration and Register Definition File Format](util/reggen/README.md#configuration-and-register-definition-file-format)).'''
       ]
       requirements: [
@@ -1315,7 +1331,7 @@
           kind: "spec"
           testpoint: "scan_mubi"
           checks: ["scan reset needs MuBi4True to assert (assert_ScanMubi_ScanResetNeedsMuBi4TrueToAssert)", "scan reset needs MuBi4True to hold (assert_ScanMubi_ScanResetNeedsMuBi4TrueToHold)", "waits: requested leaf asserts or alert sent"]
-          why: '''The checks hold at each of the 15 values other than MuBi4True, with `scan_rst_ni` free. A design that takes a value one bit away from MuBi4True as scan mode on lets the scan reset assert a leaf without a cause, and fails the first check. The check under a stuck scan select waits until the specification settles whether a stuck scan select of a root is within the scan countermeasure.'''
+          why: '''The checks exercise all 15 values other than MuBi4True with `scan_rst_ni` free. Treating any of those values as scan mode would allow an unsupported scan reset to assert a leaf. These checks apply only before the first scan-mode episode; behavior after leaving scan mode remains unspecified. Fault injection at a root's scan select awaits clarification of the scan countermeasure's scope.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1327,10 +1343,10 @@
           source: [
             '''[rstmgr.hjson `countermeasures` SCAN.INTERSIG.MUBI](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)'''
           ]
-          kind: "RTL"
+          kind: "spec silent"
           testpoint: "scan_reset"
           checks: ["scan reset asserts every leaf (assert_ScanReset_ScanResetAssertsEveryLeaf)"]
-          why: '''The check reads every leaf bit of `resets` in every step of a scan reset, with every root and every clock free. A leaf that the scan reset misses, or reaches only on a clock edge, fails it.'''
+          why: '''During scan reset, the check requires every leaf bit of `resets` to be asserted in every step, with roots and clocks free. It rejects an omitted leaf or an assertion that waits for a clock edge. This proposed rule remains a specification gap; the related countermeasure description does not specify the leaf behavior.'''
           milestone: "V2"
           priority: "2"
           security: true
@@ -1342,13 +1358,13 @@
       name: '''Registers and bus'''
       conditions: [
         '''These requirements apply while scan mode is off.'''
-        '''The alerts `fatal_fault` and `fatal_cnsty_fault` ([rstmgr.hjson `alert_list`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)) and the bits of `ERR_CODE` that cause them.'''
+        '''The fatal-alert requirements restrict `fatal_fault` and `fatal_cnsty_fault` ([rstmgr.hjson `alert_list`](hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr.hjson)) to the causes recorded in `ERR_CODE`, alert test writes and ping responses.'''
         '''An *illegal request* has an undefined opcode ([Usage of Opcode, Size and Mask](hw/ip/tlul/README.md#usage-of-opcode-size-and-mask)) or a wrong combination of `a_addr[1:0]`, `a_size` and `a_mask` ([Explicit Error Cases](hw/ip/tlul/README.md#explicit-error-cases)).'''
-        '''A request is also illegal when its address maps no register once the address bits that the block does not decode are dropped ([Error responses](util/reggen/README.md#error-responses)).'''
+        '''An address is illegal if it selects no register after ignoring address bits that the block does not decode ([Error responses](util/reggen/README.md#error-responses)).'''
         '''A write is also illegal when it is narrower than its register, or when it is narrower than 32 bits and not aligned to a word ([Error responses](util/reggen/README.md#error-responses)).'''
         '''A write whose `instr_type` is True is also illegal. The shared testplan `tl_device_access_types_wo_intg_testplan.hjson` lists this case.'''
         '''A *failed request* is a request whose command integrity code or data integrity code does not match ([Usage of User Bits](hw/ip/tlul/README.md#usage-of-user-bits)).'''
-        '''No requirement says whether a request that is not illegal, and whose `a_mask` leaves out a byte lane that its address and size make active, receives an error: [Usage of Opcode, Size and Mask](hw/ip/tlul/README.md#usage-of-opcode-size-and-mask) let the device choose.'''
+        '''For an otherwise legal request whose `a_mask` omits an active byte lane, the error response is unspecified: [Usage of Opcode, Size and Mask](hw/ip/tlul/README.md#usage-of-opcode-size-and-mask) allows the device to choose.'''
       ]
       requirements: [
         {
@@ -1361,7 +1377,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["no fatal fault alert without cause (assert_ErrorAlert_NoFatalFaultAlertWithoutCause)"]
-          why: '''The check allows a handshake of `fatal_fault` only while one of the two bits is 1, or for one ping or alert test write not yet answered. A sender that starts an alert with both bits at 0 and no such cause fails it.'''
+          why: '''The check permits a new `fatal_fault` handshake only when `ERR_CODE.REG_INTG_ERR` or `ERR_CODE.FSM_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.'''
           milestone: "V2S"
           priority: "2"
           security: true
@@ -1377,7 +1393,7 @@
           kind: "spec"
           testpoint: "error_alert"
           checks: ["no consistency alert without cause (assert_ErrorAlert_NoConsistencyAlertWithoutCause)"]
-          why: '''The check allows a handshake of `fatal_cnsty_fault` only while the bit is 1, or for one ping or alert test write not yet answered. A sender that starts an alert with the bit at 0 and no such cause fails it.'''
+          why: '''The check permits a new `fatal_cnsty_fault` handshake only when `ERR_CODE.RESET_CONSISTENCY_ERR` is 1, or when a ping or alert test write has not yet started its permitted handshake. A handshake without one of these causes violates the requirement.'''
           milestone: "V2S"
           priority: "2"
           security: true
