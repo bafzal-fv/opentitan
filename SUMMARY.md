@@ -172,6 +172,7 @@
     - [Design Verification](./hw/top_earlgrey/ip_autogen/rstmgr/dv/README.md)
       - [Testplan](./hw/top_earlgrey/ip_autogen/rstmgr/data/rstmgr_testplan.hjson)
       - [FPV Requirements](./hw/top_earlgrey/doc/rstmgr/fpv/requirements.md)
+      - [FPV Testplan](./hw/top_earlgrey/data/rstmgr_env_fpv_testplan.hjson)
       - [FPV Plan](./hw/top_earlgrey/doc/rstmgr/fpv/README.md)
     - [Programmer's Guide](./hw/top_earlgrey/ip_autogen/rstmgr/doc/programmers_guide.md)
     - [Hardware Interfaces](./hw/top_earlgrey/ip_autogen/rstmgr/doc/interfaces.md)
