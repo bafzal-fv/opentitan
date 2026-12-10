@@ -1,7 +1,7 @@
 # Pinmux FPV plan
 
 This plan scopes block-level formal property verification (FPV) of the complete [pinmux][], including its register banks.
-The requirements state the expected behavior, and the testplan lists the checks for each requirement.
+The [requirements](requirements.md) state the expected behavior, and the testplan lists the checks for each requirement.
 
 ## Verification boundary
 
@@ -19,10 +19,10 @@ The checks verify behavior at the Pinmux top-level interfaces with input stimulu
 | Peripherals                     | Output data and output enables are unconstrained.                                                       | Each peripheral input receives its selected multiplexed I/O (MIO) source or its fixed dedicated I/O (DIO) connection. |
 | Pad ring                        | Each pad input changes independently.                                                                   | Output data, output enable and attributes of each pad. |
 | TL-UL host                      | The [host assumptions][assumptions] apply, and request fields may be malformed.                         | The response to each request, including error responses for malformed requests. |
-| Alert handler                   | The [handshake assumptions][assumptions] apply.                                                         | Fatal alert signaling and the ping response. |
+| Alert handler                   | The [handshake assumptions][assumptions] apply.                                                         | Fatal alert signaling and the [ping response][r-fatal-alert]. |
 | Power manager                   | The [power manager assumptions][assumptions] apply.                                                     | Pad and USB wakeup requests. |
 | Life cycle controller           | Controls take any 4-bit value, and the strap override is unconstrained.                                 | JTAG to the life cycle test access port (TAP), when selected and when isolated. |
-| `rv_dm`                         | The debug module returns any TAP response.                                                              | The RISC-V TAP request and the latched debug enable. |
+| `rv_dm`                         | The debug module returns any TAP response.                                                              | The RISC-V TAP request and the [latched debug enable][r-latched-debug-enable]. |
 | DFT and analog sensor top (AST) | Scan mode and the DFT TAP hold input are unconstrained.                                                 | The DFT TAP request and the sampled DFT straps. |
 | RRAM macro                      | The macro returns any TAP response.                                                                     | The RRAM TAP request when access is enabled, and the values driven during isolation. |
 | usbdev and the USB PHY          | USB inputs are unconstrained except for the [pull-up enables][assumptions].                             | USB wakeup module connections and the response to USB wake events. |
@@ -32,26 +32,26 @@ The checks verify behavior at the Pinmux top-level interfaces with input stimulu
 
 ### Features in scope
 
-| Feature requirements            | Testpoints |
-| ------------------------------- | ---------- |
-| Input selection                 | `input_select`, `reset_state`, `input_pad_restriction` |
-| Output selection                | `output_select`, `reset_state`, `output_pad_restriction` |
-| Pad attributes                  | `pad_attr`, `reset_state` |
-| Sleep retention                 | `sleep_retention`, `reset_state` |
-| Register banks and bus          | `register_block`, `tlul_bus`, `alert`, `reset_state` |
-| Register locks                  | `register_block`, `regwen`, `reset_state` |
-| Wakeup detectors                | `wakeup_detect`, `wakeup_cause`, `wakeup_sync` |
-| USB wakeup                      | `usb_wakeup_ports`, `usb_wakeup` |
-| Strap sampling                  | `tap_strap_sampling` |
-| Latched debug enable            | `debug_enable` |
-| TAP selection and the JTAG pads | `tap_select`, `jtag_pad`, `tap_strap_sampling`, `debug_enable`, `reset_state` |
-| RRAM TAP                        | `rram_tap_select`, `tap_select` |
-| DFT straps                      | `dft_strap_sampling` |
-| Boundary scan bypass            | `boundary_scan_bypass` |
+| Feature requirements                                                 | Testpoints |
+| -------------------------------------------------------------------- | ---------- |
+| [Input selection][r-input-selection]                                 | `input_select`, `reset_state`, `input_pad_restriction` |
+| [Output selection][r-output-selection]                               | `output_select`, `reset_state`, `output_pad_restriction` |
+| [Pad attributes][r-pad-attributes]                                   | `pad_attr`, `reset_state` |
+| [Sleep retention][r-sleep-retention]                                 | `sleep_retention`, `reset_state` |
+| [Register banks and bus][r-register-block-and-bus]                   | `register_block`, `tlul_bus`, `alert`, `reset_state` |
+| [Register locks][r-register-locks]                                   | `register_block`, `regwen`, `reset_state` |
+| [Wakeup detectors][r-wakeup-detectors]                               | `wakeup_detect`, `wakeup_cause`, `wakeup_sync` |
+| [USB wakeup][r-usb-wakeup]                                           | `usb_wakeup_ports`, `usb_wakeup` |
+| [Strap sampling][r-strap-sampling]                                   | `tap_strap_sampling` |
+| [Latched debug enable][r-latched-debug-enable]                       | `debug_enable` |
+| [TAP selection and the JTAG pads][r-tap-selection-and-the-jtag-pads] | `tap_select`, `jtag_pad`, `tap_strap_sampling`, `debug_enable`, `reset_state` |
+| [RRAM TAP][r-rram-tap]                                               | `rram_tap_select`, `tap_select` |
+| [DFT straps][r-dft-straps]                                           | `dft_strap_sampling` |
+| [Boundary scan bypass][r-boundary-scan-bypass]                       | `boundary_scan_bypass` |
 
 ### Security countermeasures
 
-The [register description][register-description] declares the security countermeasures, and the requirements page maps each one to its requirements.
+The [register description][register-description] declares the security countermeasures, and the [requirements page][r-security] maps each one to its requirements.
 The [security countermeasure testplan][sec-cm-testplan] lists a standard testpoint for each countermeasure except `LC_HW_DEBUG_CLR.INTERSIG.MUBI`, which the FPV testpoint `debug_enable` checks.
 The boundary scan testpoint checks the life cycle qualifier for `LC_BOUNDARY_SCAN_EN.INTERSIG.MUBI`.
 
@@ -94,13 +94,13 @@ The environment will use the [dvsim][] entry `pinmux_env_fpv`.
 
 | Checker              | What the checker verifies |
 | -------------------- | ------------------------- |
-| Input selection      | Each peripheral input against its `MIO_PERIPH_INSEL` or reset selection, with the masking of a JTAG pad while a TAP is enabled and the fixed DIO inputs. It checks both partition outputs against the shared input selection for I3C0 SCL and SDA. |
-| Pad output           | The output data, output enable and attributes of each pad, from its `MIO_OUTSEL`, reset and restricted output selections, the TAP override, sleep retention and the fixed DIO routes. |
+| Input selection      | Each peripheral input against its `MIO_PERIPH_INSEL` or [reset selection][r-input-selection], with the masking of a JTAG pad while a TAP is enabled and the fixed DIO inputs. It checks both partition outputs against the shared input selection for I3C0 SCL and SDA. |
+| Pad output           | The output data, output enable and [attributes][r-pad-attributes] of each pad, from its `MIO_OUTSEL`, reset and restricted [output selections][r-output-selection], the TAP override, [sleep retention][r-sleep-retention] and the fixed DIO routes. |
 | Boundary scan bypass | The final selection for each pad, the secondary's per-pad enable and supported attribute bits, and the tie-offs and connections in the complete wrapper. |
-| Locks, bus and alert | A valid write leaves a locked pad attribute unchanged, and the CSR checker expects the write to receive no error. For a failed request, the checker expects a fatal alert even without a completed handshake and an error response if the handshake completes. |
-| Wakeup               | The request of each enabled detector for its cause bit on its programmed edge or timed condition, the priority of a software clear on the same `clk_aon_i` edge, and `pin_wkup_req_o` as the OR of the cause bits. For a pad outside the top configuration’s wakeup list, the checker expects 0 at the detector input. |
-| USB wakeup           | The module connections, including its clock `clk_aon_i` and reset `rst_aon_ni`, the USB wakeup request, and the pull-up enables at the pads from usbdev or from the active module. It checks that usbdev and the wakeup module receive USB sense from the same input selection. |
-| Straps and TAPs      | The sampling of the TAP straps and DFT straps, the setting and clearing of the latched debug enable, and JTAG routing and isolation under the TAP enable conditions. The checker gives the expected TAP selection to the pad output and input selection checkers. |
+| Locks, bus and alert | A valid write leaves a locked pad attribute unchanged, and the CSR checker expects the write to receive no error. For a [failed request][r-bus-terms], the checker expects a fatal alert even without a completed handshake and an error response if the handshake completes. |
+| Wakeup               | The request of each enabled detector for its [cause bit][r-wakeup-detectors] on its programmed edge or timed condition, the priority of a software clear on the same `clk_aon_i` edge, and `pin_wkup_req_o` as the OR of the [cause bits][r-the-wakeup-request]. For a pad outside the top configuration’s wakeup list, the checker expects 0 at the detector input. |
+| USB wakeup           | The [module connections][r-connections], including its clock `clk_aon_i` and reset `rst_aon_ni`, the [USB wakeup request][r-the-wake-events], and the [pull-up enables][r-the-pull-ups] at the pads from usbdev or from the active module. It checks that usbdev and the wakeup module receive USB sense from the same input selection. |
+| Straps and TAPs      | The sampling of the [TAP straps][r-strap-sampling] and [DFT straps][r-dft-straps], the setting and clearing of the [latched debug enable][r-latched-debug-enable], and JTAG routing and isolation under the [TAP enable conditions][r-tap-terms]. The checker gives the expected TAP selection to the pad output and input selection checkers. |
 
 ### TL-UL ABVIP
 
@@ -112,9 +112,9 @@ Separate FPV testbenches cover the SECDED modules used by the register interface
 ### CSR checker
 
 The CSR checker builds on the CSR assertions that `reggen` generates for FPV (`pinmux_csr_assert_fpv`), which cover reads and writes of registers that hardware does not write.
-For the `register_block` testpoint, it checks reset values and reads and writes of fields that hardware can update.
+For the `register_block` testpoint, it checks [reset values][r-register-fields] and [reads and writes][r-register-fields] of fields that hardware can update.
 It checks each field's update priority when software and hardware write on the same edge, including fields where a software clear wins.
-It also covers `ALERT_TEST`, `REGWEN` locks and error responses.
+It also covers [`ALERT_TEST`][r-bus-terms], [`REGWEN` locks][r-register-locks] and [error responses][r-error-conditions].
 
 ### Reset structure checks
 
@@ -122,12 +122,12 @@ These checks inspect the elaborated RTL during proof setup.
 A missing flop is reported as an error, and a forbidden connection stops the setup.
 With hardware debug enabled, a non-debug-module (NDM) reset asserts `rst_ni` and `rst_aon_ni` but not `rst_sys_ni`, and the JTAG and DFT strap state must survive it.
 
-| State      | Flops                                                                                                               | Reset rule |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- | ---------- |
-| JTAG       | The sampled TAP straps, the latched debug enable and the registered enables of the life cycle, RISC-V and DFT TAPs. | Neither `rst_ni` nor `rst_aon_ni` reaches the reset pin or the data logic. |
-| DFT straps | The sampled DFT straps `dft_strap_q` and their valid bit `dft_strap_valid_q`.                                       | The same as for the JTAG state. |
-| USB wakeup | Every flop of the USB wakeup module.                                                                                | Each flop resets on the always-on reset `rst_aon_ni`. Data inputs are not checked, because they can come from flops on `rst_ni`. |
-| Registers  | The reggen fields and the pad attribute registers of the primary clock domain.                                      | Each flop resets on `rst_ni` through wires or buffers only (REQ_REG_01d). |
+| State      | Flops                                                                                                                                                                                                                       | Reset rule |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| JTAG       | The [sampled TAP straps][r-between-samples-and-after-reset], the [latched debug enable][r-setting-and-holding] and the [registered enables][r-life-cycle-enables-and-the-ndm-reset] of the life cycle, RISC-V and DFT TAPs. | Neither `rst_ni` nor `rst_aon_ni` reaches the reset pin or the data logic. |
+| DFT straps | The [sampled DFT straps][r-between-samples] `dft_strap_q` and their [valid bit][r-between-samples] `dft_strap_valid_q`.                                                                                                     | The same as for the JTAG state. |
+| USB wakeup | Every flop of the USB wakeup module.                                                                                                                                                                                        | Each flop resets on the [always-on reset][r-connections] `rst_aon_ni`. Data inputs are not checked, because they can come from flops on `rst_ni`. |
+| Registers  | The reggen fields and the pad attribute registers of the [primary clock domain][r-clock-and-reset-domains].                                                                                                                 | Each flop resets on `rst_ni` through wires or buffers only ([REQ_REG_01d][r-register-fields]). |
 
 ## Assumptions and proof limits
 
@@ -135,8 +135,8 @@ With hardware debug enabled, a non-debug-module (NDM) reset asserts `rst_ni` and
 
 Both partitions use `clk_i`, and the primary also uses `clk_aon_i`.
 The proofs keep both partitions powered and run both clocks continuously at a 5:1 ratio of `clk_i` to `clk_aon_i`.
-At this ratio, a configuration or threshold write and a later enable write can reach their AON copies on the same `clk_aon_i` edge.
-The write-ordering check covers this case.
+At this ratio, a configuration or threshold write and a later enable write can reach their [AON copies][r-wakeup-terms] on the same `clk_aon_i` edge.
+The [write-ordering check][r-the-aon-copies] covers this case.
 
 ### Checker timing
 
@@ -148,15 +148,15 @@ Some checks apply only after a synchronizer or start-up delay:
 | JTAG pad output and attributes | Each change of `lc_dft_en_i` or `lc_nvm_debug_en_i` has passed its synchronizer. |
 | Wakeup detection               | Four synchronized samples have filled the history of the filter after `rst_aon_ni` is released. |
 
-The TAP selection row names only `lc_dft_en_i`, because the RISC-V TAP selection uses the latched debug enable, not the live `lc_hw_debug_en_i`.
+The TAP selection row names only `lc_dft_en_i`, because the RISC-V TAP selection uses the [latched debug enable][r-latched-debug-enable], not the live `lc_hw_debug_en_i`.
 
 ### Environment assumptions
 
 **TL-UL host.**
 The host keeps at most one request outstanding per source ID, as `tlul_assert` requires.
 The proof also requires the host to hold `a_valid` and the request fields until acceptance.
-The host may send instruction fetches or malformed requests with valid integrity codes during the error condition checks.
-The failed request checks also allow incorrect integrity codes.
+The host may send instruction fetches or malformed requests with valid integrity codes during the [error condition][r-error-conditions] checks.
+The [failed request][r-bus-terms] checks also allow incorrect integrity codes.
 
 **Alert handler.**
 The proof assumes that the handler drives complementary pairs in the [four-phase handshake][alert-handshake].
@@ -181,10 +181,41 @@ Exactly one enable is asserted in each cycle from the start of that window throu
 After the request, the enables are unconstrained on purpose because usbdev may lose power [during deep sleep][usb-suspend].
 
 [assumptions]: #environment-assumptions
+[r-fatal-alert]: requirements.md#fatal-alert
+[r-latched-debug-enable]: requirements.md#latched-debug-enable
+[r-input-selection]: requirements.md#input-selection
+[r-output-selection]: requirements.md#output-selection
+[r-pad-attributes]: requirements.md#pad-attributes
+[r-sleep-retention]: requirements.md#sleep-retention
+[r-register-block-and-bus]: requirements.md#register-block-and-bus
+[r-register-locks]: requirements.md#register-locks
+[r-wakeup-detectors]: requirements.md#wakeup-detectors
+[r-usb-wakeup]: requirements.md#usb-wakeup
+[r-strap-sampling]: requirements.md#strap-sampling
+[r-tap-selection-and-the-jtag-pads]: requirements.md#tap-selection-and-the-jtag-pads
+[r-rram-tap]: requirements.md#rram-tap
+[r-dft-straps]: requirements.md#dft-straps
+[r-boundary-scan-bypass]: requirements.md#boundary-scan-bypass
+[r-security]: requirements.md#security-countermeasures
 [sec-cm-testplan]: ../../data/pinmux_sec_cm_testplan.hjson
 [sleep]: ../theory_of_operation.md#retention-and-wakeup-features
 [alert-reset]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#employed-solution
+[r-bus-terms]: requirements.md#terms-used-in-the-register-block-and-bus-requirements
+[r-the-wakeup-request]: requirements.md#the-wakeup-request
+[r-connections]: requirements.md#connections
+[r-the-wake-events]: requirements.md#the-wake-events
+[r-the-pull-ups]: requirements.md#the-pull-ups
+[r-tap-terms]: requirements.md#terms-used-in-the-tap-selection-requirements
 [tlul-checker]: ../../../../../ip/tlul/doc/TlulProtocolChecker.md
+[r-register-fields]: requirements.md#register-fields
+[r-error-conditions]: requirements.md#error-conditions
+[r-between-samples-and-after-reset]: requirements.md#between-samples-and-after-reset
+[r-setting-and-holding]: requirements.md#setting-and-holding
+[r-life-cycle-enables-and-the-ndm-reset]: requirements.md#life-cycle-enables-and-the-ndm-reset
+[r-between-samples]: requirements.md#between-samples
+[r-clock-and-reset-domains]: requirements.md#clock-and-reset-domains
+[r-wakeup-terms]: requirements.md#terms-used-in-the-wakeup-requirements
+[r-the-aon-copies]: requirements.md#the-aon-copies
 [alert-handshake]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#differential-alert-signaling
 [alert-ping-timer]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#lfsr-timer
 [top-config]: ../../../../data/top_earlgrey.hjson

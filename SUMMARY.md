@@ -154,6 +154,7 @@
     - [Design Verification](./hw/top_earlgrey/ip_autogen/pinmux/doc/dv/README.md)
       - [Testplan](./hw/top_earlgrey/ip_autogen/pinmux/data/pinmux_fpv_testplan.hjson)
       - [FPV plan](./hw/top_earlgrey/ip_autogen/pinmux/doc/fpv/README.md)
+        - [Requirements](./hw/top_earlgrey/ip_autogen/pinmux/doc/fpv/requirements.md)
     - [Programmer's Guide](./hw/top_earlgrey/ip_autogen/pinmux/doc/programmers_guide.md)
     - [Hardware Interfaces](./hw/top_earlgrey/ip_autogen/pinmux/doc/interfaces.md)
     - [Registers](./hw/top_earlgrey/ip_autogen/pinmux/doc/registers.md)
