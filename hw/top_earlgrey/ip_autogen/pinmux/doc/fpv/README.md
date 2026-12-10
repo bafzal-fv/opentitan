@@ -1,7 +1,7 @@
 # Pinmux FPV plan
 
 This plan scopes block-level formal property verification (FPV) of the complete [pinmux][], including its register banks.
-The [requirements](requirements.md) state the expected behavior, and the testplan lists the checks for each requirement.
+The [requirements](requirements.md) state the expected behavior, and the [testplan](../../data/pinmux_env_fpv_testplan.hjson) lists the checks for each requirement.
 
 ## Verification boundary
 
@@ -34,26 +34,26 @@ The checks verify behavior at the Pinmux top-level interfaces with input stimulu
 
 | Feature requirements                                                 | Testpoints |
 | -------------------------------------------------------------------- | ---------- |
-| [Input selection][r-input-selection]                                 | `input_select`, `reset_state`, `input_pad_restriction` |
-| [Output selection][r-output-selection]                               | `output_select`, `reset_state`, `output_pad_restriction` |
-| [Pad attributes][r-pad-attributes]                                   | `pad_attr`, `reset_state` |
-| [Sleep retention][r-sleep-retention]                                 | `sleep_retention`, `reset_state` |
-| [Register banks and bus][r-register-block-and-bus]                   | `register_block`, `tlul_bus`, `alert`, `reset_state` |
-| [Register locks][r-register-locks]                                   | `register_block`, `regwen`, `reset_state` |
-| [Wakeup detectors][r-wakeup-detectors]                               | `wakeup_detect`, `wakeup_cause`, `wakeup_sync` |
-| [USB wakeup][r-usb-wakeup]                                           | `usb_wakeup_ports`, `usb_wakeup` |
-| [Strap sampling][r-strap-sampling]                                   | `tap_strap_sampling` |
-| [Latched debug enable][r-latched-debug-enable]                       | `debug_enable` |
-| [TAP selection and the JTAG pads][r-tap-selection-and-the-jtag-pads] | `tap_select`, `jtag_pad`, `tap_strap_sampling`, `debug_enable`, `reset_state` |
-| [RRAM TAP][r-rram-tap]                                               | `rram_tap_select`, `tap_select` |
-| [DFT straps][r-dft-straps]                                           | `dft_strap_sampling` |
-| [Boundary scan bypass][r-boundary-scan-bypass]                       | `boundary_scan_bypass` |
+| [Input selection][r-input-selection]                                 | [`input_select`](../../data/pinmux_env_fpv_testplan.hjson#input_select), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state), [`input_pad_restriction`](../../data/pinmux_env_fpv_testplan.hjson#input_pad_restriction) |
+| [Output selection][r-output-selection]                               | [`output_select`](../../data/pinmux_env_fpv_testplan.hjson#output_select), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state), [`output_pad_restriction`](../../data/pinmux_env_fpv_testplan.hjson#output_pad_restriction) |
+| [Pad attributes][r-pad-attributes]                                   | [`pad_attr`](../../data/pinmux_env_fpv_testplan.hjson#pad_attr), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state) |
+| [Sleep retention][r-sleep-retention]                                 | [`sleep_retention`](../../data/pinmux_env_fpv_testplan.hjson#sleep_retention), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state) |
+| [Register banks and bus][r-register-block-and-bus]                   | [`register_block`](../../data/pinmux_env_fpv_testplan.hjson#register_block), [`tlul_bus`](../../data/pinmux_env_fpv_testplan.hjson#tlul_bus), [`alert`](../../data/pinmux_env_fpv_testplan.hjson#alert), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state) |
+| [Register locks][r-register-locks]                                   | [`register_block`](../../data/pinmux_env_fpv_testplan.hjson#register_block), [`regwen`](../../data/pinmux_env_fpv_testplan.hjson#regwen), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state) |
+| [Wakeup detectors][r-wakeup-detectors]                               | [`wakeup_detect`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_detect), [`wakeup_cause`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_cause), [`wakeup_sync`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_sync) |
+| [USB wakeup][r-usb-wakeup]                                           | [`usb_wakeup_ports`](../../data/pinmux_env_fpv_testplan.hjson#usb_wakeup_ports), [`usb_wakeup`](../../data/pinmux_env_fpv_testplan.hjson#usb_wakeup) |
+| [Strap sampling][r-strap-sampling]                                   | [`tap_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#tap_strap_sampling) |
+| [Latched debug enable][r-latched-debug-enable]                       | [`debug_enable`](../../data/pinmux_env_fpv_testplan.hjson#debug_enable) |
+| [TAP selection and the JTAG pads][r-tap-selection-and-the-jtag-pads] | [`tap_select`](../../data/pinmux_env_fpv_testplan.hjson#tap_select), [`jtag_pad`](../../data/pinmux_env_fpv_testplan.hjson#jtag_pad), [`tap_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#tap_strap_sampling), [`debug_enable`](../../data/pinmux_env_fpv_testplan.hjson#debug_enable), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state) |
+| [RRAM TAP][r-rram-tap]                                               | [`rram_tap_select`](../../data/pinmux_env_fpv_testplan.hjson#rram_tap_select), [`tap_select`](../../data/pinmux_env_fpv_testplan.hjson#tap_select) |
+| [DFT straps][r-dft-straps]                                           | [`dft_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#dft_strap_sampling) |
+| [Boundary scan bypass][r-boundary-scan-bypass]                       | [`boundary_scan_bypass`](../../data/pinmux_env_fpv_testplan.hjson#boundary_scan_bypass) |
 
 ### Security countermeasures
 
 The [register description][register-description] declares the security countermeasures, and the [requirements page][r-security] maps each one to its requirements.
-The [security countermeasure testplan][sec-cm-testplan] lists a standard testpoint for each countermeasure except `LC_HW_DEBUG_CLR.INTERSIG.MUBI`, which the FPV testpoint `debug_enable` checks.
-The boundary scan testpoint checks the life cycle qualifier for `LC_BOUNDARY_SCAN_EN.INTERSIG.MUBI`.
+The [security countermeasure testplan][sec-cm-testplan] lists a standard testpoint for each countermeasure except `LC_HW_DEBUG_CLR.INTERSIG.MUBI`, which the FPV testpoint [`debug_enable`](../../data/pinmux_env_fpv_testplan.hjson#debug_enable) checks.
+The [boundary scan testpoint](../../data/pinmux_env_fpv_testplan.hjson#boundary_scan_bypass) checks the life cycle qualifier for `LC_BOUNDARY_SCAN_EN.INTERSIG.MUBI`.
 
 ### Out of scope
 
@@ -112,7 +112,7 @@ Separate FPV testbenches cover the SECDED modules used by the register interface
 ### CSR checker
 
 The CSR checker builds on the CSR assertions that `reggen` generates for FPV (`pinmux_csr_assert_fpv`), which cover reads and writes of registers that hardware does not write.
-For the `register_block` testpoint, it checks [reset values][r-register-fields] and [reads and writes][r-register-fields] of fields that hardware can update.
+For the [`register_block` testpoint](../../data/pinmux_env_fpv_testplan.hjson#register_block), it checks [reset values][r-register-fields] and [reads and writes][r-register-fields] of fields that hardware can update.
 It checks each field's update priority when software and hardware write on the same edge, including fields where a software clear wins.
 It also covers [`ALERT_TEST`][r-bus-terms], [`REGWEN` locks][r-register-locks] and [error responses][r-error-conditions].
 
@@ -167,7 +167,7 @@ It sends the next ping at least four `clk_i` cycles after the previous ping resp
 The power manager drives `sleep_en_i` [synchronously][top-config] to `clk_i`, and the model pulses `strap_en_i` for one `clk_i` cycle after each full reset, never after an [NDM reset][ndm-reset].
 
 **Boundary scan.**
-The boundary scan testpoint models the signals from DFT and isolation.
+The [boundary scan testpoint](../../data/pinmux_env_fpv_testplan.hjson#boundary_scan_bypass) models the signals from DFT and isolation.
 While Main is isolated, the primary sees a bypass enable of 0 for every pad.
 During Main reset, the DFT model keeps all bypass requests at 0.
 The model also leaves bypass disabled on the JTAG pads used by the TAP that controls boundary scan.

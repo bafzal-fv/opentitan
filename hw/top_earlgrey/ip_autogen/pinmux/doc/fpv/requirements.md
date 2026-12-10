@@ -9,7 +9,7 @@ The primary partition holds the configuration registers in the always-on (AON) p
 The secondary partition uses the selectors in those registers to route signals in the Main power domain.
 The [formal property verification (FPV) plan](README.md) defines the proof boundary and the assumptions under which both partitions are checked.
 
-The FPV testplan lists the requirements checked by each testpoint.
+The [FPV testplan](../../data/pinmux_env_fpv_testplan.hjson) lists the requirements checked by each testpoint.
 Details taken from the implementation carry the (RTL) tag.
 
 ## Requirements by feature
@@ -43,7 +43,7 @@ The parameters come from [pinmux_reg_pkg.sv][pinmux-reg-pkg], [pinmux_pkg.sv][pi
 ### Parameters
 
 | Parameter                     | Meaning                                           | Defined in           | Earl Grey value |
-| ----------------------------- | ------------------------------------------------- | -------------------- | --------------- |
+| ----------------------------- | ------------------------------------------------- | -------------------- | ----------------------- |
 | `NMioPeriphIn`                | MIO peripheral input selectors                    | `pinmux_reg_pkg`     | 102 |
 | `NMioPeriphOut`               | MIO peripheral outputs                            | `pinmux_reg_pkg`     | 116 |
 | `NMioPads`                    | MIO pads                                          | `pinmux_reg_pkg`     | 61 |
@@ -119,7 +119,7 @@ The [Pinmux configuration][earl-grey-pinmux-configuration] places each periphera
 The routing rules apply while the partition that contains the mux is powered and out of isolation.
 A pad can still supply an input while asleep because sleep retention affects only its outputs.
 
-Testpoints: `input_select`, `reset_state`, `input_pad_restriction`.
+Testpoints: [`input_select`](../../data/pinmux_env_fpv_testplan.hjson#input_select), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state), [`input_pad_restriction`](../../data/pinmux_env_fpv_testplan.hjson#input_pad_restriction).
 
 ### Constant and pad selections
 
@@ -188,7 +188,7 @@ Under [normal routing](#terms-used-in-the-output-selection-requirements), `MIO_O
 Every MIO pad can select 0, 1 or high-Z even if the top configuration restricts which peripherals can drive it.
 An awake DIO pad takes its data and output enable from its fixed [DIO lane](#dio-pad-outputs) while the secondary is powered and out of isolation.
 
-Testpoints: `output_select`, `reset_state`, `output_pad_restriction`.
+Testpoints: [`output_select`](../../data/pinmux_env_fpv_testplan.hjson#output_select), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state), [`output_pad_restriction`](../../data/pinmux_env_fpv_testplan.hjson#output_pad_restriction).
 
 ### Terms used in the output selection requirements
 
@@ -275,7 +275,7 @@ The settings available for attributes such as pull-up and drive strength depend 
 Software uses the field positions in [`MIO_PAD_ATTR`][register-mio-pad-attr] and [`DIO_PAD_ATTR`][register-dio-pad-attr] for any pad of the corresponding type.
 Because both registers are [write any, read legal (WARL)][guide-pad-attributes], software can write any value and read back the settings the pad supports.
 
-Testpoints: `pad_attr`, `reset_state`.
+Testpoints: [`pad_attr`](../../data/pinmux_env_fpv_testplan.hjson#pad_attr), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state).
 
 ### Terms used in the pad attribute requirements
 
@@ -349,7 +349,7 @@ When the power manager signals sleep entry on `sleep_en_i`, the sleep mode selec
 Software returns the pad to live routing with an [accepted write](#register-updates) of 0 to its [sleep status bit](#terms-used-in-the-sleep-retention-requirements).
 The pad's sleep configuration lock does not block software writes to the status bit.
 
-Testpoints: `sleep_retention`, `reset_state`.
+Testpoints: [`sleep_retention`](../../data/pinmux_env_fpv_testplan.hjson#sleep_retention), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state).
 
 ### Terms used in the sleep retention requirements
 
@@ -418,8 +418,8 @@ Software reads and writes the primary partition's registers through one TL-UL de
 To implement [`BUS.INTEGRITY`](#security-countermeasures) from the [register description][register-description], the register block checks the integrity codes on incoming commands and data and adds codes to its responses.
 "TileLink 1.9.3" refers to the SiFive TileLink Specification, version 1.9.3.
 
-Testpoints: `register_block`, `tlul_bus`, `alert`, `reset_state`.
-The `sleep_retention`, `wakeup_cause` and `wakeup_sync` testpoints also check register updates.
+Testpoints: [`register_block`](../../data/pinmux_env_fpv_testplan.hjson#register_block), [`tlul_bus`](../../data/pinmux_env_fpv_testplan.hjson#tlul_bus), [`alert`](../../data/pinmux_env_fpv_testplan.hjson#alert), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state).
+The [`sleep_retention`](../../data/pinmux_env_fpv_testplan.hjson#sleep_retention), [`wakeup_cause`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_cause) and [`wakeup_sync`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_sync) testpoints also check register updates.
 
 ### Register updates
 
@@ -515,7 +515,7 @@ The low two address bits select byte lanes.
 Software blocks further writes to a protected configuration register by clearing its register write enable (REGWEN).
 The primary clocks each REGWEN with [`clk_i`](#clock-and-reset-domains) and resets it with `rst_ni`.
 
-Testpoints: `register_block`, `regwen`, `reset_state`.
+Testpoints: [`register_block`](../../data/pinmux_env_fpv_testplan.hjson#register_block), [`regwen`](../../data/pinmux_env_fpv_testplan.hjson#regwen), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state).
 
 ### Terms used in the register lock requirements
 
@@ -560,7 +560,7 @@ The detectors read `WKUP_DETECTOR_PADSEL` directly from the `clk_i` domain.
 The enable, configuration, threshold and cause registers reach the detectors through their [AON copies](#terms-used-in-the-wakeup-requirements).
 After `rst_aon_ni` is released, the [detection checks][checker-timing] wait for four synchronized samples to fill the filter history.
 
-Testpoints: `wakeup_detect`, `wakeup_cause`, `wakeup_sync`.
+Testpoints: [`wakeup_detect`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_detect), [`wakeup_cause`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_cause), [`wakeup_sync`](../../data/pinmux_env_fpv_testplan.hjson#wakeup_sync).
 
 ### Terms used in the wakeup requirements
 
@@ -685,7 +685,7 @@ When `enable_usb_wakeup` is set, Pinmux instantiates [`usbdev_aon_wake`][theory-
 When the USB device controller (usbdev) requests suspend, the wakeup module in the primary holds the pad pull-up enables and watches the USB data lines and bus-power sense.
 This lets the module request wakeup in deep sleep, even when usbdev is off.
 
-Testpoints: `usb_wakeup_ports`, `usb_wakeup`.
+Testpoints: [`usb_wakeup_ports`](../../data/pinmux_env_fpv_testplan.hjson#usb_wakeup_ports), [`usb_wakeup`](../../data/pinmux_env_fpv_testplan.hjson#usb_wakeup).
 
 ### Terms used in the USB wakeup requirements
 
@@ -799,7 +799,7 @@ The RISC-V and DFT TAPs both require strap 1 to be 1 ([Strap Sampling and TAP Is
 A [full reset](#clock-and-reset-domains) clears strap 1 to 0, where it stays until the pinmux samples it with the [latched debug enable](#terms-used-in-the-latched-debug-enable-requirements) On.
 An [NDM reset](#clock-and-reset-domains) leaves the stored straps and latched debug enable out of reset because `rst_sys_ni` stays deasserted.
 
-Testpoints: `tap_strap_sampling`.
+Testpoints: [`tap_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#tap_strap_sampling).
 
 ### Terms used in the strap sampling requirements
 
@@ -840,7 +840,7 @@ During an [NDM reset](#clock-and-reset-domains), the life cycle controller drive
 The latched enable keeps the JTAG session connected through the reset.
 Meanwhile, the [`rv_dm` bus interface][theory-non-debug-module-reset-support] closes while the live enable is Off and reopens when the controller restores it.
 
-Testpoints: `debug_enable`.
+Testpoints: [`debug_enable`](../../data/pinmux_env_fpv_testplan.hjson#debug_enable).
 
 ### Terms used in the latched debug enable requirements
 
@@ -884,7 +884,7 @@ The life cycle, RISC-V, DFT and RRAM TAPs share the five [JTAG pads](#terms-used
 The stored [TAP straps](#terms-used-in-the-strap-sampling-requirements) select a TAP, which the pinmux connects to the pads when its [enable conditions](#tap-enable-conditions) hold.
 The enabled TAP receives the four JTAG inputs and supplies the response on TDO.
 
-Testpoints: `tap_select`, `jtag_pad`, `tap_strap_sampling`, `debug_enable`, `reset_state`, `dft_strap_sampling`.
+Testpoints: [`tap_select`](../../data/pinmux_env_fpv_testplan.hjson#tap_select), [`jtag_pad`](../../data/pinmux_env_fpv_testplan.hjson#jtag_pad), [`tap_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#tap_strap_sampling), [`debug_enable`](../../data/pinmux_env_fpv_testplan.hjson#debug_enable), [`reset_state`](../../data/pinmux_env_fpv_testplan.hjson#reset_state), [`dft_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#dft_strap_sampling).
 
 ### Terms used in the TAP selection requirements
 
@@ -953,7 +953,7 @@ Earl Grey includes the RRAM TAP because its [top configuration][earl-grey-config
 The pinmux sends JTAG requests to the RRAM macro on `rram_jtag_o` and receives the macro's response on `rram_jtag_i`.
 The [theory of operation][theory-strap-sampling-and-tap-isolation] says that the RRAM TAP must not be used during a life cycle transition.
 
-Testpoints: `rram_tap_select`, `tap_select`.
+Testpoints: [`rram_tap_select`](../../data/pinmux_env_fpv_testplan.hjson#rram_tap_select), [`tap_select`](../../data/pinmux_env_fpv_testplan.hjson#tap_select).
 
 ### Requests to the RRAM TAP
 
@@ -985,7 +985,7 @@ The design-for-test (DFT) controller selects its test mode from two strap values
 The pinmux reads both DFT strap pads one `clk_i` cycle after a [strap pulse](#terms-used-in-the-strap-sampling-requirements) if the [sampling conditions](#terms-used-in-the-dft-strap-requirements) hold.
 It sends the values it reads and a valid bit to the controller on [`dft_strap_test_o`][interfaces-inter-module-signals] ([Strap Sampling and TAP Isolation][theory-strap-sampling-and-tap-isolation]).
 
-Testpoints: `dft_strap_sampling`.
+Testpoints: [`dft_strap_sampling`](../../data/pinmux_env_fpv_testplan.hjson#dft_strap_sampling).
 
 ### Terms used in the DFT strap requirements
 
@@ -1023,7 +1023,7 @@ This selection changes the pad outputs without adding a mux to the Pinmux input 
 The DFT-inserted integration must meet the requirements for isolation, Main reset and the JTAG pads used for boundary scan.
 The block-level checks model these conditions as [environment assumptions][environment-assumptions].
 
-Testpoint: `boundary_scan_bypass`.
+Testpoint: [`boundary_scan_bypass`](../../data/pinmux_env_fpv_testplan.hjson#boundary_scan_bypass).
 
 | ID                    | Requirement |
 | --------------------- | ----------- |
@@ -1601,11 +1601,7 @@ The numbers are the `REQ_BSCAN_` requirements.
 [development-stages-hardware-verification-stages-v]: ../../../../../../doc/project_governance/development_stages.md#hardware-verification-stages-v
 [pinmux-reg-pkg]: ../../rtl/pinmux_reg_pkg.sv
 [pinmux-pkg]: ../../rtl/pinmux_pkg.sv
-[chip-earlgrey-asic]: ../../../../rtl/autogen/chip_earlgrey_asic.sv
-[scan-role-pkg]: ../../../../rtl/scan_role_pkg.sv
-[theory-block-diagram-and-overview]: ../theory_of_operation.md#block-diagram-and-overview
 [pinmux-part-secondary]: ../../rtl/pinmux_part_secondary.sv
-[theory-non-debug-module-reset]: ../theory_of_operation.md#non-debug-module-reset
 [design-virtual-open-drain]: ../../../../../top_earlgrey/doc/design/README.md#virtual-open-drain
 [theory-retention-logic]: ../theory_of_operation.md#retention-logic
 [clocks]: README.md#clocks
@@ -1616,7 +1612,7 @@ The numbers are the `REQ_BSCAN_` requirements.
 [reggen-type-rw-hwext]: ../../../../../../util/reggen/README.md#type-rw-hwext
 [prim-pad-attr]: ../../../../../ip/prim_generic/rtl/prim_pad_attr.sv
 [theory-generic-pad-wrapper]: ../theory_of_operation.md#generic-pad-wrapper
-[register-mio-pad-sleep-status-0]: ../registers.md#mio_pad_sleep_status_0
+[register]: ../registers.md
 [prim-alert-sender]: ../../../../../ip/prim/rtl/prim_alert_sender.sv
 [checker-timing]: README.md#checker-timing
 [pinmux-wkup]: ../../rtl/pinmux_wkup.sv
@@ -1624,26 +1620,18 @@ The numbers are the `REQ_BSCAN_` requirements.
 [register-wkup-detector]: ../registers.md#wkup_detector
 [register-wkup-detector-cnt-th]: ../registers.md#wkup_detector_cnt_th
 [guide-wakeup-features]: ../programmers_guide.md#wakeup-features
-[theory-usb-wakeup-detection-module]: ../theory_of_operation.md#usb-wakeup-detection-module
 [interfaces-control-signal-propagation]: ../../../../../ip/lc_ctrl/doc/interfaces.md#control-signal-propagation
 [pinmux-strap-sampling]: ../../rtl/pinmux_strap_sampling.sv
-[theory-strap-sampling-and-tap-isolation]: ../theory_of_operation.md#strap-sampling-and-tap-isolation
-[theory-non-debug-module-reset-support]: ../../../../../ip/rv_dm/doc/theory_of_operation.md#non-debug-module-reset-support
-[theory-hw-debug-clr]: ../../../../../ip/lc_ctrl/doc/theory_of_operation.md#hw_debug_clr
-[theory-nvm-debug-en]: ../../../../../ip/lc_ctrl/doc/theory_of_operation.md#nvm_debug_en
 [interfaces-inter-module-signals]: ../interfaces.md#inter-module-signals
-[theory-boundary-scan-bypass]: ../theory_of_operation.md#boundary-scan-bypass
 [comportability-security-countermeasures]: ../../../../../../doc/contributing/hw/comportability/README.md#security-countermeasures
 [register-mio-periph-insel]: ../registers.md#mio_periph_insel
 [theory-muxing-matrix]: ../theory_of_operation.md#muxing-matrix
 [guide-pinmux-configuration]: ../programmers_guide.md#pinmux-configuration
 [theory-mio-and-dio-signal-categories]: ../theory_of_operation.md#mio-and-dio-signal-categories
-[design-i3c]: ../../../../../top_earlgrey/doc/design/README.md#i3c
 [register-mio-outsel]: ../registers.md#mio_outsel
 [register-mio-pad-sleep-mode]: ../registers.md#mio_pad_sleep_mode
 [register-dio-pad-sleep-mode]: ../registers.md#dio_pad_sleep_mode
 [reggen-simultaneous-sw-and-hw-access]: ../../../../../../util/reggen/README.md#simultaneous-sw-and-hw-access
-[register-rram-jtag-sel]: ../registers.md#rram_jtag_sel
 [reggen-configuration-and-register-definition-file-format]: ../../../../../../util/reggen/README.md#configuration-and-register-definition-file-format
 [tlul-source-id-requirements-for-device-elements]: ../../../../../ip/tlul/README.md#source-id-requirements-for-device-elements
 [tlulprotocolchecker]: ../../../../../ip/tlul/doc/TlulProtocolChecker.md
@@ -1654,7 +1642,6 @@ The numbers are the `REQ_BSCAN_` requirements.
 [cip-lib-cip-base-vseq]: ../../../../../dv/sv/cip_lib/README.md#cip_base_vseq
 [comportability-alerts-per-module]: ../../../../../../doc/contributing/hw/comportability/README.md#alerts-per-module
 [comportability-test-alert-register-creation]: ../../../../../../doc/contributing/hw/comportability/README.md#test-alert-register-creation
-[theory-ping-testing]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing
 [tlul-err]: ../../../../../ip/tlul/rtl/tlul_err.sv
 [pinmux-reg-top]: ../../rtl/pinmux_reg_top.sv
 [tlul-cmd-intg-chk]: ../../../../../ip/tlul/rtl/tlul_cmd_intg_chk.sv
@@ -1668,28 +1655,12 @@ The numbers are the `REQ_BSCAN_` requirements.
 [prim-filter]: ../../../../../ip/prim/rtl/prim_filter.sv
 [prim-flop-2sync]: ../../../../../ip/prim_generic/rtl/prim_flop_2sync.sv
 [prim-reg-cdc-arb]: ../../../../../ip/prim/rtl/prim_reg_cdc_arb.sv
-[theory-aonwake-interface-pins]: ../../../../../ip/usbdev/doc/theory_of_operation.md#aonwake-interface-pins
-[theory-aonwake-clocking]: ../../../../../ip/usbdev/doc/theory_of_operation.md#aonwake-clocking
-[wake-resume-suspending]: ../../../../../ip/usbdev/doc/wake_resume.md#suspending
-[interfaces-inter-module-signals-2]: ../../../../../ip/usbdev/doc/interfaces.md#inter-module-signals
-[wake-resume-resuming]: ../../../../../ip/usbdev/doc/wake_resume.md#resuming
-[wake-resume-overview]: ../../../../../ip/usbdev/doc/wake_resume.md#overview
-[theory-optional-external-aonwake-functionality]: ../../../../../ip/usbdev/doc/theory_of_operation.md#optional-external-aonwake-functionality
-[theory-usb-link-state]: ../../../../../ip/usbdev/doc/theory_of_operation.md#usb-link-state
 [usbdev-aon-wake]: ../../../../../ip/usbdev/rtl/usbdev_aon_wake.sv
-[top-pkg]: ../../../../rtl/top_pkg.sv
-[theory-system-reset-tree]: ../../../rstmgr/doc/theory_of_operation.md#system-reset-tree
-[prim-lc-or-hardened]: ../../../../../ip/prim/rtl/prim_lc_or_hardened.sv
-[interfaces-jtag]: ../../../../../ip/rv_dm/doc/interfaces.md#jtag
 [jtag-pkg]: ../../../../../ip/rv_dm/rtl/jtag_pkg.sv
-[interfaces-life-cycle-control]: ../../../../../ip/rv_dm/doc/interfaces.md#life-cycle-control
 [pinmux-jtag-buf]: ../../rtl/pinmux_jtag_buf.sv
-[device-life-cycle-manufacturing-states]: ../../../../../../doc/security/specs/device_life_cycle/README.md#manufacturing-states
-[register]: ../registers.md
 [design]: ../../../../../top_earlgrey/doc/design/README.md
 [theory]: ../../../pwrmgr/doc/theory_of_operation.md
 [theory-2]: ../../../rstmgr/doc/theory_of_operation.md
-[theory-3]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md
 [theory-4]: ../../../../../ip/lc_ctrl/doc/theory_of_operation.md
 [interfaces]: ../../../../../ip/lc_ctrl/doc/interfaces.md
 [guide]: ../../../../../ip/lc_ctrl/doc/programmers_guide.md
@@ -1699,6 +1670,35 @@ The numbers are the `REQ_BSCAN_` requirements.
 [interfaces-3]: ../../../../../ip/usbdev/doc/interfaces.md
 [wake-resume]: ../../../../../ip/usbdev/doc/wake_resume.md
 [comportability]: ../../../../../../doc/contributing/hw/comportability/README.md
+[chip-earlgrey-asic]: ../../../../rtl/autogen/chip_earlgrey_asic.sv
+[theory-block-diagram-and-overview]: ../theory_of_operation.md#block-diagram-and-overview
+[theory-nvm-debug-en]: ../../../../../ip/lc_ctrl/doc/theory_of_operation.md#nvm_debug_en
+[theory-boundary-scan-bypass]: ../theory_of_operation.md#boundary-scan-bypass
+[design-i3c]: ../../../../../top_earlgrey/doc/design/README.md#i3c
+[register-rram-jtag-sel]: ../registers.md#rram_jtag_sel
+[interfaces-jtag]: ../../../../../ip/rv_dm/doc/interfaces.md#jtag
+[scan-role-pkg]: ../../../../rtl/scan_role_pkg.sv
+[top-pkg]: ../../../../rtl/top_pkg.sv
+[theory-non-debug-module-reset]: ../theory_of_operation.md#non-debug-module-reset
+[register-mio-pad-sleep-status-0]: ../registers.md#mio_pad_sleep_status_0
+[theory-usb-wakeup-detection-module]: ../theory_of_operation.md#usb-wakeup-detection-module
+[theory-strap-sampling-and-tap-isolation]: ../theory_of_operation.md#strap-sampling-and-tap-isolation
+[theory-non-debug-module-reset-support]: ../../../../../ip/rv_dm/doc/theory_of_operation.md#non-debug-module-reset-support
+[theory-hw-debug-clr]: ../../../../../ip/lc_ctrl/doc/theory_of_operation.md#hw_debug_clr
+[theory-ping-testing]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md#ping-testing
+[theory-aonwake-interface-pins]: ../../../../../ip/usbdev/doc/theory_of_operation.md#aonwake-interface-pins
+[theory-aonwake-clocking]: ../../../../../ip/usbdev/doc/theory_of_operation.md#aonwake-clocking
+[wake-resume-suspending]: ../../../../../ip/usbdev/doc/wake_resume.md#suspending
+[interfaces-inter-module-signals-2]: ../../../../../ip/usbdev/doc/interfaces.md#inter-module-signals
+[wake-resume-resuming]: ../../../../../ip/usbdev/doc/wake_resume.md#resuming
+[wake-resume-overview]: ../../../../../ip/usbdev/doc/wake_resume.md#overview
+[theory-optional-external-aonwake-functionality]: ../../../../../ip/usbdev/doc/theory_of_operation.md#optional-external-aonwake-functionality
+[theory-usb-link-state]: ../../../../../ip/usbdev/doc/theory_of_operation.md#usb-link-state
+[theory-system-reset-tree]: ../../../rstmgr/doc/theory_of_operation.md#system-reset-tree
+[prim-lc-or-hardened]: ../../../../../ip/prim/rtl/prim_lc_or_hardened.sv
+[interfaces-life-cycle-control]: ../../../../../ip/rv_dm/doc/interfaces.md#life-cycle-control
+[device-life-cycle-manufacturing-states]: ../../../../../../doc/security/specs/device_life_cycle/README.md#manufacturing-states
+[theory-3]: ../../../../../top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.md
 
 [input-select]: #input-selection
 [output-select]: #output-selection
@@ -1711,19 +1711,18 @@ The numbers are the `REQ_BSCAN_` requirements.
 [tap-straps]: #strap-sampling
 [debug-enable]: #latched-debug-enable
 [tap-jtag]: #tap-selection-and-the-jtag-pads
-[rram-tap]: #rram-tap
 [dft-straps]: #dft-straps
+[rram-tap]: #rram-tap
 [scan-bypass]: #boundary-scan-bypass
 
 [earl-grey-pinmux-configuration]: ../../data/top_earlgrey_pinmux.ipconfig.hjson
 [earl-grey-configuration]: ../../../../data/top_earlgrey.hjson
 [mio-pads]: ../pinout_asic.md
 [ast-interface]: ../../../../ip/ast/doc/interfaces.md#table
-[tilelink-uncached-lightweight]: ../../../../../ip/tlul/README.md
-[power-manager]: ../../../pwrmgr/rtl/pwrmgr_fsm.sv
 [watch-the-bus-in-deep-sleep]: ../../../../doc/design/README.md#i3c
-[mio-pad-sleep-status-1]: ../registers.md#mio_pad_sleep_status_1
-[dio-pad-sleep-status]: ../registers.md#dio_pad_sleep_status
+[top-earlgrey-pkg-sv]: ../../../../rtl/autogen/top_earlgrey_pkg.sv
+[top-earlgrey-sv]: ../../../../rtl/autogen/top_earlgrey.sv
+[tilelink-uncached-lightweight]: ../../../../../ip/tlul/README.md
 [register-description]: ../../data/pinmux.hjson
 [mio-pad-sleep-en-en]: ../registers.md#mio_pad_sleep_en
 [sleep-features]: ../programmers_guide.md#sleep-features
@@ -1735,11 +1734,12 @@ The numbers are the `REQ_BSCAN_` requirements.
 [wkup-detector-en-en]: ../registers.md#wkup_detector_en
 [usb-device-description]: ../../../../../ip/usbdev/data/usbdev.hjson
 [chip-usb-device-testplan]: ../../../../../top_earlgrey/data/ip/chip_usbdev_testplan.hjson
-[top-earlgrey-pkg-sv]: ../../../../rtl/autogen/top_earlgrey_pkg.sv
 [life-cycle-controller-descriptio]: ../../../../../ip/lc_ctrl/data/lc_ctrl.hjson
-[top-earlgrey-sv]: ../../../../rtl/autogen/top_earlgrey.sv
 [theory-of-operation]: ../theory_of_operation.md
 [programmer-s-guide]: ../programmers_guide.md
 [interfaces-4]: ../interfaces.md
 [register-generator]: ../../../../../../util/reggen/README.md
 [comportable-ip-cip-library]: ../../../../../dv/sv/cip_lib/README.md
+[power-manager]: ../../../pwrmgr/rtl/pwrmgr_fsm.sv
+[mio-pad-sleep-status-1]: ../registers.md#mio_pad_sleep_status_1
+[dio-pad-sleep-status]: ../registers.md#dio_pad_sleep_status
